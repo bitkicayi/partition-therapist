@@ -7,9 +7,10 @@ fake state, so screenshots and recordings show the whole story.
 """
 from __future__ import annotations
 
-from . import clean, common, grow, health, status, usage
+from . import clean, common, grow, health, reflect, status, usage
 from .clean import Target
 from .grow import Proposal
+from .reflect import Note
 from .i18n import _
 
 G, M, T = 1024**3, 1024**2, 1024**4
@@ -29,12 +30,23 @@ def _clean_specs():
          [["snap", "remove", n, f"--revision={r}"] for n, r in
           (("core20", "2105"), ("core22", "1380"), ("lxd", "27948"), ("snapd", "21184"))],
          _("n_revisions", n=4)),
+        ("snap-unused", "t_snap_unused", "d_snap_unused", 1.9 * G,
+         [["snap", "remove", "--purge", "gnome-3-38-2004", "gnome-42-2204"], ["snap", "remove", "--purge", "core20"]],
+         _("n_snaps", n=3)),
+        ("flatpak-unused", "t_flatpak_unused", "d_flatpak_unused", 822 * M,
+         [["flatpak", "uninstall", "--unused", "--system", "-y", "--noninteractive"]], _("n_runtimes", n=2)),
+        ("orphan-headers", "t_orphan_headers", "d_orphan_headers", 110 * M,
+         [["apt-get", "-y", "purge", "linux-headers-6.8.0-31-generic", "linux-hwe-6.8-headers-6.8.0-31"]],
+         _("n_packages", n=2)),
         ("docker", "t_docker", "d_docker", 4.8 * G, [["docker", "system", "prune", "-f"]], _("n_estimate")),
         ("crash", "t_crash", "d_crash", 240 * M,
          [["find", "/var/crash", "-maxdepth", "1", "-type", "f", "-name", "*.crash", "-delete"]], _("n_files", n=3)),
         ("oldlogs", "t_oldlogs", "d_oldlogs", 820 * M,
          [["find", "/var/log", "-type", "f", "-regextype", "posix-extended",
            "-regex", r".*\.([0-9]+|gz|xz|bz2|old)$", "-delete"]], ""),
+        ("dev-caches", "t_dev_caches", "d_dev_caches", 1.3 * G,
+         [["rm", "-rf", "--one-file-system", "/home/deniz/.cache/pip"],
+          ["rm", "-rf", "--one-file-system", "/home/deniz/.npm/_cacache"]], ".cache/pip, .npm/_cacache"),
     ]
 
 
@@ -142,7 +154,8 @@ def targets() -> list[Target]:
     for tid, name, desc, size, steps, note in _clean_specs():
         done = tid in _state["cleaned"]
         d = _("d_journal", keep="200M", now=common.human(3.6 * G)) if desc is None else _(desc)
-        out.append(Target(tid, _(name), d, 0 if done else int(size), [] if done else steps, note))
+        out.append(Target(tid, _(name), d, 0 if done else int(size), [] if done else steps, note,
+                          needs_root=tid != "dev-caches"))
     return out
 
 
@@ -157,6 +170,27 @@ def proposals():
                             _("grow_tail", size=common.human(0.32 * T), disk="/dev/sda", dev="/dev/sda1"),
                             [["growpart", "/dev/sda", "1"], ["resize2fs", "/dev/sda1"]]))
     return out, []
+
+
+def notes() -> list[Note]:
+    return sorted([
+        Note("env", _("r_venv", path="~/projects/robot-arm/.venv"), int(4.6 * G),
+             _("r_env_detail", days=212) + " · " + _("r_env_nolock"),
+             "uv pip freeze --python /home/deniz/projects/robot-arm/.venv/bin/python > "
+             "/home/deniz/projects/robot-arm/requirements-lock.txt && rm -rf /home/deniz/projects/robot-arm/.venv"),
+        Note("app-cache", _("r_app_cache", app="Firefox"), int(1.1 * G), _("r_app_running", app="Firefox"),
+             "rm -rf /home/deniz/snap/firefox/common/.cache"),
+        Note("download", _("r_download", name="ubuntu-24.04-desktop-amd64.iso"), int(5.7 * G),
+             _("r_download_detail", days=341, dir="~/Downloads"),
+             "rm /home/deniz/Downloads/ubuntu-24.04-desktop-amd64.iso"),
+        Note("env", _("r_node", path="~/projects/old-dashboard/node_modules"), int(870 * M),
+             _("r_env_detail", days=430) + " · " + _("r_env_lock", lock="package-lock.json"),
+             "rm -rf /home/deniz/projects/old-dashboard/node_modules"),
+        Note("kernels", _("r_kernels", n=3), int(1.6 * G),
+             _("r_kernels_detail", list="6.8.0-31, 6.8.0-40, 6.8.0-45"),
+             "sudo apt purge 'linux-*6.8.0-31*' 'linux-*6.8.0-40*'"),
+        Note("trash", _("r_trash"), int(640 * M), _("r_trash_detail"), "gio trash --empty"),
+    ], key=lambda n: -(n.size or 0))
 
 
 # ------------------------------------------------------------------ wiring
@@ -184,3 +218,4 @@ def install() -> None:
     health.check_all = check_all
     clean.targets = targets
     grow.proposals = proposals
+    reflect.notes = notes

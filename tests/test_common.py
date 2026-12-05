@@ -17,6 +17,8 @@ class SizeTest(unittest.TestCase):
         self.assertEqual(parse_size("0B"), 0)
         self.assertEqual(parse_size("512"), 512)
         self.assertEqual(parse_size("nonsense"), 0)
+        self.assertEqual(parse_size("821.7\u00a0MB"), int(821.7 * 1024**2))  # flatpak list
+        self.assertEqual(parse_size("2.5 GB"), int(2.5 * 1024**3))
 
 
 if __name__ == "__main__":

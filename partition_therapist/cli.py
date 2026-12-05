@@ -7,7 +7,7 @@ import shlex
 import os
 import sys
 
-from . import __version__, clean, common, grow, health, i18n, status, usage
+from . import __version__, clean, common, grow, health, i18n, reflect, status, usage
 from .common import human
 from .i18n import _
 
@@ -158,11 +158,11 @@ def cmd_clean(a) -> int:
     print(c(_("clean_title"), "bold") + ("" if a.apply else "  " + c(_("clean_preview"), "dim")))
     for t in ts:
         if not t.available:
-            print(f"  {'-':>7}  {c(f'{t.name:<28}', 'dim')} {' ' * 12} {c(t.note, 'dim')}")
+            print(f"  {'-':>7}  {c(f'{t.name:<28}', 'dim')} {' ' * 15} {c(t.note, 'dim')}")
             continue
         size = human(t.size) if t.size is not None else "?"
         col = "green" if t.steps else "dim"
-        print(f"  {c(f'{size:>7}', col)}  {t.name:<28} {c(f'{t.id:<12}', 'cyan')} {c(t.note, 'dim')}")
+        print(f"  {c(f'{size:>7}', col)}  {t.name:<28} {c(f'{t.id:<15}', 'cyan')} {c(t.note, 'dim')}")
         if a.verbose:
             print(f"           {c(t.desc, 'dim')}")
             for s in t.steps[:5]:
@@ -178,12 +178,12 @@ def cmd_clean(a) -> int:
     if unknown:
         print(c(_("unknown_target", ids=", ".join(sorted(unknown))), "red"))
         return 2
-    if not need_root(_("what_clean")):
+    chosen = [t for t in selectable if not a.targets or t.id in a.targets]
+    # dev-caches lives in your home and works without sudo; everything else needs root
+    if any(t.needs_root for t in chosen) and not need_root(_("what_clean")):
         return 1
     ok = True
-    for t in selectable:
-        if a.targets and t.id not in a.targets:
-            continue
+    for t in chosen:
         if not a.yes and not confirm("\n" + _("clean_ask", name=t.name, size=human(t.size))):
             continue
         common.log(f"CLEAN {t.id} est={t.size}")
@@ -225,6 +225,23 @@ def cmd_grow(a) -> int:
         return 1
     common.log(f"GROW {p.kind} {p.target} gain={p.gain}")
     return 0 if common.execute(p.steps) else 1
+
+
+def cmd_reflect(a) -> int:
+    ns = reflect.notes()
+    if a.json:
+        dump([n.to_dict() for n in ns])
+        return 0
+    print(c(_("reflect_title"), "bold"))
+    if not ns:
+        print("  " + c(_("reflect_none"), "green"))
+    for n in ns:
+        size = human(n.size) if n.size is not None else ""
+        print(f"\n  {c(f'{size:>7}', 'yellow')}  {c(n.title, 'bold')}")
+        print(f"           {c(n.detail, 'dim')}")
+        print(f"           {c('$ ' + n.hint, 'cyan')}")
+    print(c("\n  " + _("reflect_footer"), "dim"))
+    return 0
 
 
 def cmd_tui(_a) -> int:
@@ -270,6 +287,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = add("grow", "h_grow", cmd_grow)
     s.add_argument("--apply", type=int, metavar="N", help=_("h_apply_grow"))
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("reflect", "h_reflect", cmd_reflect)
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     add("tui", "h_tui", cmd_tui)

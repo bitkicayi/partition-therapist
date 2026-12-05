@@ -4,9 +4,9 @@ my server was 93% full and couldn't tell me why.
 
 it had been holding on to things. old snap revisions it would never go back to. three kernels from a previous life. 3.6 gb of journal entries it kept rereading. and, the whole time, ubuntu had only ever given it half of its own disk.
 
-so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04. no dependencies, no gui, no judgement.
+so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), takes notes on what it isn't ready to let go of yet (`reflect`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04. no dependencies, no gui, no judgement.
 
-![a terminal session: the demo server goes from 93% full to 80% after cleanup, then to 17% after growing into the unused half of its disk](docs/demo.gif)
+![a terminal session: the demo server goes from 93% full to 76% after cleanup, then to 16% after growing into the unused half of its disk](docs/demo.gif)
 
 made this for myself. use it if you want ([mit](LICENSE)). the therapist is not licensed. the code is.
 
@@ -41,7 +41,7 @@ with no arguments in a terminal, you get the couch: five tabs, one patient.
 
 | key | does |
 |---|---|
-| `1`–`5`, `Tab`, `←` `→` | status · usage · health · clean · grow |
+| `1`–`6`, `Tab`, `←` `→` | status · usage · health · clean · grow · reflect |
 | `↑` `↓` `PgUp` `PgDn` | move |
 | `Enter` / `Backspace` | usage: go into a directory / back up |
 | `/` | usage: type a path |
@@ -51,7 +51,7 @@ with no arguments in a terminal, you get the couch: five tabs, one patient.
 | `L` | switch english ⇄ turkish |
 | `q` | end the session |
 
-anything that changes the disk drops out of the tui, runs where you can see it, and waits for you to press enter. without root, the couch is read-only and says so.
+anything that changes the disk drops out of the tui, runs where you can see it, and waits for you to press enter. without root it can still clean your own developer caches; everything else asks for sudo, and says so.
 
 ## sessions, one at a time
 
@@ -78,13 +78,16 @@ sudo therapist clean --apply journal snap -y
 sudo therapist grow
 sudo therapist grow --apply 1
 
+# what it thinks you should think about. it never deletes any of it
+therapist reflect
+
 # everything speaks json, for when a robot is the one asking
 therapist status --json | jq '.warnings'
 ```
 
 ![status of the demo server: root at 93%, /srv/backup out of inodes](docs/status.png)
 
-![clean: seven targets, 12.6 gb the demo server was holding on to](docs/clean.png)
+![clean: eleven targets, 16.7 gb the demo server was holding on to](docs/clean.png)
 
 ## letting go (`clean`)
 
@@ -94,12 +97,33 @@ therapist status --json | jq '.warnings'
 | `autoremove` | orphaned dependencies, old kernels (`apt autoremove --purge`) | the kernel you are running |
 | `journal` | journal entries beyond 200 mb | the most recent 200 mb |
 | `snap` | disabled snap revisions | the active revision of every snap |
+| `snap-unused` | gnome / mesa / theme runtime snaps no app is plugged into, and bases nothing is built on | any snap with an app in it, whoever uses it |
+| `flatpak-unused` | runtimes and extensions no installed flatpak app needs | runtimes something still uses |
+| `orphan-headers` | kernel header packages whose kernel is already gone | headers of the running kernel and of every installed one |
 | `docker` | stopped containers, dangling images, build cache | volumes. always. |
 | `crash` | `/var/crash/*.crash` | everything else in there |
 | `oldlogs` | rotated logs in `/var/log` (`*.gz`, `*.1`, `*.old`) | the logs being written right now |
+| `dev-caches` | pip, uv, npm, yarn, go, gradle and cargo download caches in your home. no sudo needed | the packages already installed from them |
 
 every target shows its estimate and its exact commands before anything happens (`-v`).
 `--apply` still asks, target by target. nothing is ever deleted because a screen said it was fine.
+
+## things it won't decide for you (`reflect`)
+
+some things take up a lot of space and still aren't the therapist's call. a venv you might need next week. a browser cache, while the browser is open. the iso you downloaded "just in case" a year ago.
+`reflect` writes them down: what it is, how big, why it's on the list, and the command you would run. it never runs any of it.
+
+| note | when |
+|---|---|
+| python venvs, `node_modules` | over 300 mb. says whether a lock file sits next to it, and if not, the hint saves the package list before deleting |
+| app caches | brave, chrome, chromium, firefox, spotify, vs code, slack, discord, claude. over 200 mb. tells you to close the app first if it's running |
+| downloads | files over 100 mb in your downloads folder (the real one, `İndirilenler` included), with their age |
+| trash | over 100 mb. deleted, but not gone |
+| spare kernels | two or more besides the running one. one spare is a good idea, more is nostalgia |
+| flatpak gpu driver | flatpak apps without the gl extension for your nvidia driver, after a driver update |
+| platformio | platforms no `platformio.ini` in your home uses, with their toolchains still installed |
+
+![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)
 
 ## the other half (`grow`)
 
@@ -158,7 +182,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 41 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 58 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

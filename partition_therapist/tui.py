@@ -8,12 +8,12 @@ import shlex
 import threading
 import time
 
-from . import clean, common, grow, health, i18n, status, usage
+from . import clean, common, grow, health, i18n, reflect, status, usage
 from .common import human
 from .i18n import _
 
-TABS = ["tab_status", "tab_usage", "tab_health", "tab_clean", "tab_grow"]
-HELP = ["help_status", "help_usage", "help_status", "help_clean", "help_grow"]
+TABS = ["tab_status", "tab_usage", "tab_health", "tab_clean", "tab_grow", "tab_reflect"]
+HELP = ["help_status", "help_usage", "help_status", "help_clean", "help_grow", "help_reflect"]
 
 GREEN, YELLOW, RED, CYAN, HEAD, SEL = range(1, 7)
 
@@ -38,7 +38,7 @@ class App:
         self.usage_path = "/" if common.DEMO else os.getcwd()
         self.clean_sel: set[str] = set()
         self.loaders = [self._load_status, self._load_usage, lambda: health.check_all(),
-                        lambda: clean.targets(), lambda: grow.proposals()]
+                        lambda: clean.targets(), lambda: grow.proposals(), lambda: reflect.notes()]
 
     # ------------------------------------------------------------ data
     def _load_status(self):
@@ -205,6 +205,17 @@ class App:
                 if p.missing:
                     L.append(([("      " + _("grow_missing", pkgs=" ".join(p.missing)),
                                 curses.color_pair(YELLOW))], None))
+
+        elif self.tab == 5:
+            if not d:
+                L.append(([(_("reflect_none"), curses.color_pair(GREEN))], None))
+            for n in d:
+                size = human(n.size) if n.size is not None else ""
+                L.append(([(f"{size:>7}  ", curses.color_pair(YELLOW)), (n.title, B)], None))
+                L.append(([("         " + n.detail, D)], None))
+                L.append(([("         $ " + n.hint, curses.color_pair(CYAN))], None))
+                L.append(([], None))
+            L.append(([(_("reflect_footer"), D)], None))
         return L
 
     def draw(self):
@@ -332,7 +343,7 @@ class App:
         if not chosen:
             self.flash(_("pick_first"))
             return
-        if not common.is_root():
+        if any(x.needs_root for x in chosen) and not common.is_root():
             self.flash(_("tui_root", what=_("what_clean")))
             return
         total = sum(x.size or 0 for x in chosen)
@@ -398,7 +409,7 @@ class App:
             self.load(self.tab)
         elif k == ord("L"):
             i18n.set_lang("tr" if i18n.lang() == "en" else "en")
-            for i in (2, 3, 4):  # these carry translated text inside their data
+            for i in (2, 3, 4, 5):  # these carry translated text inside their data
                 if self.tabs[i].data is not None:
                     self.tabs[i].data = None
                     self.load(i)

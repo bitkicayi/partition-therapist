@@ -50,11 +50,12 @@ def drive(keys, lang="en", cols=120, rows=36):
 @unittest.skipIf(pty is None, "needs a pty")
 class TuiTest(unittest.TestCase):
     def test_walks_every_tab_and_quits(self):
-        keys = [b"2", b"\r", b"\x7f", b"3", b"4", b" ", b" ", b"5", b"\t", b"L", b"q"]
+        keys = [b"2", b"\r", b"\x7f", b"3", b"4", b" ", b" ", b"5", b"6", b"\t", b"L", b"q"]
         status, text = drive(keys)
         self.assertEqual(status, 0)
         self.assertNotIn("Traceback", text)
-        for word in ("partition-therapist", "Status", "BIGGEST FILES", "WATCH IT", "[x]", "ubuntu-vg"):
+        for word in ("partition-therapist", "Status", "BIGGEST FILES", "WATCH IT", "[x]", "ubuntu-vg",
+                     "Reflect", "nostalgia"):
             self.assertIn(word, text)
 
     def test_clean_dialog_runs_fake_steps(self):

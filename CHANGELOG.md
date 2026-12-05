@@ -2,7 +2,14 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## 0.1.0 (unreleased)
+## 0.2.0
+
+- `reflect`: session notes on what it won't decide for you. big venvs and `node_modules` (and whether they can be rebuilt), app caches (and whether the app is still open), old downloads, the trash, spare kernels, flatpak apps missing their nvidia driver, platformio platforms nothing uses. it shows the command and never runs it. also the sixth tab of the tui.
+- four new `clean` targets: `snap-unused` (runtime snaps nothing plugs into, and their bases), `flatpak-unused`, `orphan-headers` (kernel headers outliving their kernel), `dev-caches` (pip, uv, npm, yarn, go, gradle, cargo).
+- `dev-caches` lives in your home, so it can be cleaned without sudo. the rest still asks.
+- all of this was first done by hand on the author's laptop, which went from 92% to 82% full. now it doesn't have to be.
+
+## 0.1.0
 
 - first session. `status`, `usage`, `health`, `clean`, `grow` and a curses tui that holds all of them.
 - `clean` only shows what it would do until you say `--apply`, then asks again for every target.

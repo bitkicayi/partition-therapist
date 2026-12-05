@@ -55,6 +55,14 @@ Sleep 200ms
 Space
 Sleep 200ms
 Space
+Sleep 200ms
+Space
+Sleep 200ms
+Space
+Sleep 200ms
+Space
+Sleep 200ms
+Space
 Sleep 1.2s
 Type "a"
 Sleep 2s
@@ -63,9 +71,13 @@ Sleep 4s
 Enter
 Sleep 800ms
 
-# status: 93% -> 80%
+# status: 93% -> 76%
 Type "1"
 Sleep 2.5s
+
+# reflect: what it would rather you decided
+Type "6"
+Sleep 3.5s
 
 # grow: the other half of the disk
 Type "5"

@@ -4,6 +4,8 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
+import pwd
+import re
 import shlex
 import shutil
 import subprocess
@@ -28,10 +30,21 @@ def is_root() -> bool:
     return os.geteuid() == 0
 
 
-def run(argv: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
+def user_home() -> str:
+    """The home of the person behind the keyboard, also under sudo."""
+    who = os.environ.get("SUDO_USER")
+    if is_root() and who and who != "root":
+        try:
+            return pwd.getpwnam(who).pw_dir
+        except KeyError:
+            pass
+    return os.path.expanduser("~")
+
+
+def run(argv: list[str], timeout: int = 60, input: str | None = None) -> subprocess.CompletedProcess:
     """Runs a read-only command; never raises."""
     try:
-        return subprocess.run(argv, capture_output=True, text=True, env=_ENV, timeout=timeout)
+        return subprocess.run(argv, capture_output=True, text=True, env=_ENV, timeout=timeout, input=input)
     except (FileNotFoundError, subprocess.TimeoutExpired) as e:
         return subprocess.CompletedProcess(argv, 127, "", str(e))
 
@@ -56,20 +69,16 @@ def human(n: float | int | None) -> str:
 
 
 def parse_size(s: str) -> int:
-    """Turns '1.2GB', '376.0M', '48.59MB (100%)' into bytes."""
-    s = s.strip().split(" ")[0].upper().rstrip("B").rstrip("I")
-    if not s:
+    """Turns '1.2GB', '376.0M', '48.59MB (100%)', '821.7\u00a0MB' into bytes."""
+    m = re.match(r"\s*([\d.]+)[^\dA-Za-z]*([kKmMgGtTpP]?)", s)
+    if not m:
         return 0
-    mult = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4, "P": 1024**5}
-    if s[-1] in mult:
-        try:
-            return int(float(s[:-1]) * mult[s[-1]])
-        except ValueError:
-            return 0
     try:
-        return int(float(s))
+        n = float(m.group(1))
     except ValueError:
         return 0
+    mult = {"": 1, "K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4, "P": 1024**5}
+    return int(n * mult[m.group(2).upper()])
 
 
 def log_path() -> Path:

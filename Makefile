@@ -33,4 +33,4 @@ demo:
 
 screens:
 	vhs docs/screens.tape
-	python3 docs/crop.py docs/status.png docs/clean.png docs/grow.png
+	python3 docs/crop.py docs/status.png docs/clean.png docs/grow.png docs/reflect.png

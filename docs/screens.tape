@@ -6,7 +6,7 @@ Output docs/screens.gif
 Set Shell "bash"
 Set FontSize 15
 Set Width 1240
-Set Height 640
+Set Height 980
 Set Padding 18
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 0
@@ -33,6 +33,13 @@ Enter
 Sleep 1s
 Show
 Screenshot docs/grow.png
+
+Hide
+Type "clear && therapist --demo reflect"
+Enter
+Sleep 1s
+Show
+Screenshot docs/reflect.png
 
 # the tui, in turkish, on the health tab
 Hide
