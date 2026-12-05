@@ -1,0 +1,186 @@
+"""--demo: a made-up patient.
+
+A small home server with the classic ubuntu 22.04 problem: the root logical volume
+got 100 GB of a 500 GB disk and is 93% full, while 360 GB sit unused in the volume
+group. Nothing here touches the real machine; "executed" commands only change this
+fake state, so screenshots and recordings show the whole story.
+"""
+from __future__ import annotations
+
+from . import clean, common, grow, health, status, usage
+from .clean import Target
+from .grow import Proposal
+from .i18n import _
+
+G, M, T = 1024**3, 1024**2, 1024**4
+LV = "/dev/mapper/ubuntu--vg-ubuntu--lv"
+
+_state = {"cleaned": set(), "grown": set()}
+
+
+# ------------------------------------------------------------------ data
+def _clean_specs():
+    return [
+        ("apt-cache", "t_apt_cache", "d_apt_cache", 612 * M, [["apt-get", "clean"]], ""),
+        ("autoremove", "t_autoremove", "d_autoremove", 1.1 * G, [["apt-get", "-y", "autoremove", "--purge"]],
+         _("n_packages", n=9) + _("n_kernels", n=3)),
+        ("journal", "t_journal", None, 3.4 * G, [["journalctl", "--vacuum-size=200M"]], ""),
+        ("snap", "t_snap", "d_snap", 1.7 * G,
+         [["snap", "remove", n, f"--revision={r}"] for n, r in
+          (("core20", "2105"), ("core22", "1380"), ("lxd", "27948"), ("snapd", "21184"))],
+         _("n_revisions", n=4)),
+        ("docker", "t_docker", "d_docker", 4.8 * G, [["docker", "system", "prune", "-f"]], _("n_estimate")),
+        ("crash", "t_crash", "d_crash", 240 * M,
+         [["find", "/var/crash", "-maxdepth", "1", "-type", "f", "-name", "*.crash", "-delete"]], _("n_files", n=3)),
+        ("oldlogs", "t_oldlogs", "d_oldlogs", 820 * M,
+         [["find", "/var/log", "-type", "f", "-regextype", "posix-extended",
+           "-regex", r".*\.([0-9]+|gz|xz|bz2|old)$", "-delete"]], ""),
+    ]
+
+
+def _freed() -> int:
+    return int(sum(s[3] for s in _clean_specs() if s[0] in _state["cleaned"]))
+
+
+def filesystems() -> list[dict]:
+    root_size = 455 * G if "ubuntu-vg/ubuntu-lv" in _state["grown"] else 98 * G
+    root_used = int(91.2 * G) - _freed()
+    srv_size = int(1.79 * T) if "sda1" in _state["grown"] else int(1.5 * T)
+
+    def fs(source, target, fstype, size, used, inodes, ino_used):
+        avail = size - used
+        return {"source": source, "target": target, "fstype": fstype, "readonly": False,
+                "size": size, "used": used, "avail": avail,
+                "use_pct": round(100 * used / size, 1), "inodes": inodes, "inodes_used": ino_used,
+                "inode_pct": round(100 * ino_used / inodes, 1) if inodes else None}
+
+    return [
+        fs(LV, "/", "ext4", root_size, root_used, 6_400_000, 1_310_000),
+        fs("/dev/nvme0n1p2", "/boot", "ext4", 2 * G, int(0.62 * G), 131_072, 1_204),
+        fs("/dev/nvme0n1p1", "/boot/efi", "vfat", 1 * G, 6 * M, 0, 0),
+        fs("/dev/sda1", "/srv/backup", "ext4", srv_size, int(1.07 * T), 98_000_000, 97_100_000),
+    ]
+
+
+def block_devices() -> list[dict]:
+    def dev(name, typ, size, fstype=None, mps=None, model=None, rota=False, tran=None, children=None):
+        d = {"name": name, "path": f"/dev/{name}", "type": typ, "size": int(size), "fstype": fstype,
+             "mountpoints": mps or [None], "model": model, "rota": rota, "tran": tran, "uuid": None}
+        if children:
+            d["children"] = children
+        return d
+
+    lv_size = 462.7 * G if "ubuntu-vg/ubuntu-lv" in _state["grown"] else 100 * G
+    sda1 = 1.82 * T if "sda1" in _state["grown"] else 1.5 * T
+    return [
+        dev("nvme0n1", "disk", 500.1 * G, model="Samsung SSD 980 500GB", tran="nvme", children=[
+            dev("nvme0n1p1", "part", 1 * G, "vfat", ["/boot/efi"]),
+            dev("nvme0n1p2", "part", 2 * G, "ext4", ["/boot"]),
+            dev("nvme0n1p3", "part", 462.7 * G, "LVM2_member", children=[
+                dev("ubuntu--vg-ubuntu--lv", "lvm", lv_size, "ext4", ["/"]),
+            ]),
+        ]),
+        dev("sda", "disk", 1.82 * T, model="WDC WD20EFRX-68EUZN0", rota=True, tran="sata", children=[
+            dev("sda1", "part", sda1, "ext4", ["/srv/backup"]),
+        ]),
+    ]
+
+
+# directory -> [(name, size, is_dir, other_fs)]
+_TREE = {
+    "/": [("var", 39.3 * G, 1, 0), ("home", 22.9 * G, 1, 0), ("usr", 9.8 * G, 1, 0), ("snap", 6.1 * G, 1, 0),
+          ("opt", 3.2 * G, 1, 0), ("root", 2.1 * G, 1, 0), ("tmp", 380 * M, 1, 0), ("etc", 14 * M, 1, 0),
+          ("boot", 0, 1, 1), ("srv", 0, 1, 1)],
+    "/var": [("lib", 27.1 * G, 1, 0), ("log", 8.9 * G, 1, 0), ("cache", 3.1 * G, 1, 0),
+             ("crash", 240 * M, 1, 0), ("backups", 12 * M, 1, 0), ("tmp", 2 * M, 1, 0)],
+    "/var/lib": [("docker", 19.4 * G, 1, 0), ("snapd", 6.4 * G, 1, 0), ("mysql", 1.1 * G, 1, 0),
+                 ("apt", 210 * M, 1, 0)],
+    "/var/log": [("journal", 3.6 * G, 1, 0), ("nginx", 2.1 * G, 1, 0), ("syslog.1", 1.2 * G, 0, 0),
+                 ("syslog", 980 * M, 0, 0), ("kern.log.2.gz", 410 * M, 0, 0), ("auth.log", 96 * M, 0, 0)],
+    "/home": [("deniz", 22.5 * G, 1, 0), ("ops", 400 * M, 1, 0)],
+    "/home/deniz": [("backups-final-FINAL-v3", 9.2 * G, 1, 0), (".cache", 7.9 * G, 1, 0),
+                    ("projects", 4.1 * G, 1, 0), ("i-will-sort-this-later", 1.3 * G, 1, 0),
+                    (".bash_history", 2 * M, 0, 0)],
+}
+_FILES = [
+    ("/home/deniz/backups-final-FINAL-v3/db-dump-do-not-delete.sql", 6.8 * G),
+    ("/var/lib/docker/overlay2/3f9c1e…/diff/opt/model.bin", 3.1 * G),
+    ("/home/deniz/.cache/pip/wheels/torch-2.1.0-cp310-linux_x86_64.whl", 2.4 * G),
+    ("/var/log/syslog.1", 1.2 * G),
+    ("/var/log/syslog", 980 * M),
+    ("/home/deniz/i-will-sort-this-later/IMG_0001-copy-copy.mov", 870 * M),
+    ("/var/lib/mysql/ibdata1", 640 * M),
+    ("/var/log/kern.log.2.gz", 410 * M),
+    ("/var/lib/snapd/snaps/core22_1380.snap", 77 * M),
+    ("/var/log/auth.log", 96 * M),
+]
+
+
+def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> dict:
+    path = path.rstrip("/") or "/"
+    entries = [{"name": n, "path": (path.rstrip("/") + "/" + n), "size": int(s), "is_dir": bool(d),
+                "other_fs": bool(o)} for n, s, d, o in _TREE.get(path, [])]
+    prefix = path.rstrip("/") + "/"
+    files = [{"path": p, "size": int(s)} for p, s in _FILES if p.startswith(prefix)][:top_files]
+    return {"path": path, "total": sum(e["size"] for e in entries), "entries": entries,
+            "files": files, "errors": 0}
+
+
+def check_all() -> list[dict]:
+    return [
+        {"device": "/dev/nvme0n1", "model": "Samsung SSD 980 500GB", "size": int(500.1 * G), "status": "ok",
+         "temp_c": 38, "power_on_hours": 9_412, "issues": [],
+         "details": {"percentage_used": 7, "media_errors": 0, "critical_warning": 0, "available_spare": 100}},
+        {"device": "/dev/sda", "model": "WDC WD20EFRX-68EUZN0", "size": int(1.82 * T), "status": "warn",
+         "temp_c": 41, "power_on_hours": 38_211, "issues": ["Current_Pending_Sector = 8"],
+         "details": {"Reallocated_Sector_Ct": 0, "Current_Pending_Sector": 8, "Offline_Uncorrectable": 0}},
+    ]
+
+
+def targets() -> list[Target]:
+    out = []
+    for tid, name, desc, size, steps, note in _clean_specs():
+        done = tid in _state["cleaned"]
+        d = _("d_journal", keep="200M", now=common.human(3.6 * G)) if desc is None else _(desc)
+        out.append(Target(tid, _(name), d, 0 if done else int(size), [] if done else steps, note))
+    return out
+
+
+def proposals():
+    out = []
+    if "ubuntu-vg/ubuntu-lv" not in _state["grown"]:
+        out.append(Proposal("lvm-free", "ubuntu-vg/ubuntu-lv", int(362.7 * G),
+                            _("grow_lvm", vg="ubuntu-vg", lv="/dev/ubuntu-vg/ubuntu-lv", mnt="/"),
+                            [["lvextend", "-r", "-l", "+100%FREE", "/dev/ubuntu-vg/ubuntu-lv"]]))
+    if "sda1" not in _state["grown"]:
+        out.append(Proposal("partition-tail", "sda1", int(0.32 * T),
+                            _("grow_tail", size=common.human(0.32 * T), disk="/dev/sda", dev="/dev/sda1"),
+                            [["growpart", "/dev/sda", "1"], ["resize2fs", "/dev/sda1"]]))
+    return out, []
+
+
+# ------------------------------------------------------------------ wiring
+def _execute(steps, stream=None):
+    ok = _real_execute(steps, stream)
+    for tid, *_rest, tsteps, _note in _clean_specs():
+        if any(s in steps for s in tsteps):
+            _state["cleaned"].add(tid)
+    for p in proposals()[0]:
+        if any(s in steps for s in p.steps):
+            _state["grown"].add(p.target)
+    return ok
+
+
+_real_execute = common.execute
+
+
+def install() -> None:
+    common.DEMO = True
+    common.is_root = lambda: True
+    common.execute = _execute
+    status.filesystems = filesystems
+    status.block_devices = block_devices
+    usage.scan = scan
+    health.check_all = check_all
+    clean.targets = targets
+    grow.proposals = proposals

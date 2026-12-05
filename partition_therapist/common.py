@@ -1,0 +1,130 @@
+"""Shared helpers: running commands, sizes, logging, executing steps."""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from .i18n import _
+
+# --demo: a made-up server; nothing real is read or executed.
+DEMO = False
+
+# Output we parse must not be localized (snap says "devre dışı" in Turkish).
+_ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+
+def have(cmd: str) -> bool:
+    return shutil.which(cmd) is not None
+
+
+def is_root() -> bool:
+    return os.geteuid() == 0
+
+
+def run(argv: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
+    """Runs a read-only command; never raises."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, env=_ENV, timeout=timeout)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(argv, 127, "", str(e))
+
+
+def run_json(argv: list[str], timeout: int = 60):
+    p = run(argv, timeout)
+    try:
+        return json.loads(p.stdout) if p.stdout.strip() else None
+    except json.JSONDecodeError:
+        return None
+
+
+def human(n: float | int | None) -> str:
+    if n is None:
+        return "?"
+    n = float(n)
+    for unit in ("B", "K", "M", "G", "T", "P"):
+        if abs(n) < 1024 or unit == "P":
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}P"
+
+
+def parse_size(s: str) -> int:
+    """Turns '1.2GB', '376.0M', '48.59MB (100%)' into bytes."""
+    s = s.strip().split(" ")[0].upper().rstrip("B").rstrip("I")
+    if not s:
+        return 0
+    mult = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4, "P": 1024**5}
+    if s[-1] in mult:
+        try:
+            return int(float(s[:-1]) * mult[s[-1]])
+        except ValueError:
+            return 0
+    try:
+        return int(float(s))
+    except ValueError:
+        return 0
+
+
+def log_path() -> Path:
+    if is_root():
+        return Path("/var/log/partition-therapist.log")
+    base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
+    return base / "partition-therapist.log"
+
+
+def log(msg: str) -> None:
+    if DEMO:
+        return
+    p = log_path()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a") as f:
+            f.write(f"{_dt.datetime.now().isoformat(timespec='seconds')} {msg}\n")
+    except OSError:
+        pass
+
+
+def execute(steps: list[list[str]], stream=None) -> bool:
+    """Runs modifying commands one by one, visibly, and logs them. Stops at the first failure."""
+    stream = stream or sys.stdout
+    for argv in steps:
+        line = shlex.join(argv)
+        print(f"\n$ {line}", file=stream, flush=True)
+        if DEMO:
+            time.sleep(0.2)
+            continue
+        log(f"RUN {line}")
+        try:
+            rc = subprocess.run(argv).returncode
+        except FileNotFoundError:
+            rc = 127
+            print(_("cmd_not_found", cmd=argv[0]), file=stream)
+        log(f"EXIT {rc} {line}")
+        if rc != 0:
+            print(_("step_failed", rc=rc), file=stream)
+            return False
+    if DEMO:
+        print("\n" + _("demo_ran"), file=stream)
+    return True
+
+
+def du_bytes(path: str, pattern_filter=None) -> int:
+    """Disk space taken by files under a directory (symlinks are not followed)."""
+    total = 0
+    for root, _dirs, files in os.walk(path, onerror=lambda e: None):
+        for name in files:
+            if pattern_filter and not pattern_filter(name):
+                continue
+            try:
+                st = os.lstat(os.path.join(root, name))
+                total += st.st_blocks * 512
+            except OSError:
+                pass
+    return total

@@ -1,0 +1,75 @@
+"""Drives the curses interface in a pseudo-terminal on the --demo patient."""
+import os
+import re
+import select
+import struct
+import sys
+import time
+import unittest
+
+from tests.helpers import ROOT
+
+try:
+    import fcntl
+    import pty
+    import termios
+except ImportError:  # pragma: no cover
+    pty = None
+
+
+def drive(keys, lang="en", cols=120, rows=36):
+    pid, fd = pty.fork()
+    if pid == 0:  # child
+        os.environ.update(TERM="xterm-256color", PYTHONPATH=ROOT, PT_LANG=lang)
+        os.chdir(ROOT)
+        os.execv(sys.executable, [sys.executable, "-m", "partition_therapist", "--demo", "tui"])
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+    buf = b""
+
+    def pump(t):
+        nonlocal buf
+        end = time.time() + t
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if r:
+                try:
+                    buf += os.read(fd, 65536)
+                except OSError:
+                    return
+
+    pump(1.0)
+    for k in keys:
+        os.write(fd, k)
+        pump(0.4)
+    pump(0.5)
+    _, status = os.waitpid(pid, 0)
+    text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[()][A-Z0-9]|\x1b[=>]", b" ", buf).decode(errors="ignore")
+    return status, text
+
+
+@unittest.skipIf(pty is None, "needs a pty")
+class TuiTest(unittest.TestCase):
+    def test_walks_every_tab_and_quits(self):
+        keys = [b"2", b"\r", b"\x7f", b"3", b"4", b" ", b" ", b"5", b"\t", b"L", b"q"]
+        status, text = drive(keys)
+        self.assertEqual(status, 0)
+        self.assertNotIn("Traceback", text)
+        for word in ("partition-therapist", "Status", "BIGGEST FILES", "WATCH IT", "[x]", "ubuntu-vg"):
+            self.assertIn(word, text)
+
+    def test_clean_dialog_runs_fake_steps(self):
+        # select apt cache, apply, confirm, press Enter after the run, quit
+        status, text = drive([b"4", b" ", b"a", b"y", b"\r", b"q"])
+        self.assertEqual(status, 0)
+        self.assertIn("$ apt-get clean", text)
+        self.assertIn("nothing was actually run", text)
+
+    def test_turkish(self):
+        status, text = drive([b"3", b"q"], lang="tr")
+        self.assertEqual(status, 0)
+        self.assertIn("Sağlık", text)
+        self.assertIn("DİKKAT", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

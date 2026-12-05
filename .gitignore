@@ -1,0 +1,6 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+# by-product of `make screens`; only the pngs matter
+docs/screens.gif

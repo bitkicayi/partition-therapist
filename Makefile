@@ -1,0 +1,36 @@
+PREFIX ?= /usr/local
+LIB := $(DESTDIR)$(PREFIX)/lib/partition-therapist
+BIN := $(DESTDIR)$(PREFIX)/bin
+MODULES := $(notdir $(wildcard partition_therapist/*.py))
+
+.PHONY: install uninstall test lint demo screens
+
+# system-wide on purpose: sudo does not look in ~/.local/bin, and the therapist works as root.
+install:
+	install -d $(LIB)/partition_therapist $(BIN)
+	install -m644 partition_therapist/*.py $(LIB)/partition_therapist/
+	printf '#!/bin/sh\nPYTHONPATH="%s$${PYTHONPATH:+:$$PYTHONPATH}" exec python3 -m partition_therapist "$$@"\n' \
+		"$(PREFIX)/lib/partition-therapist" > $(BIN)/partition-therapist
+	chmod 755 $(BIN)/partition-therapist
+	ln -sf partition-therapist $(BIN)/therapist
+
+# removes only the files it installed, one by one. no rm -rf on a variable.
+uninstall:
+	rm -f $(addprefix $(LIB)/partition_therapist/,$(MODULES))
+	rm -rf $(LIB)/partition_therapist/__pycache__
+	-rmdir $(LIB)/partition_therapist $(LIB)
+	rm -f $(BIN)/partition-therapist $(BIN)/therapist
+
+test:
+	python3 -m unittest discover -s tests -t . -v
+
+lint:
+	python3 -m pyflakes partition_therapist tests
+
+# needs vhs (https://github.com/charmbracelet/vhs). the patient is fake, the gif is real.
+demo:
+	vhs docs/demo.tape
+
+screens:
+	vhs docs/screens.tape
+	python3 docs/crop.py docs/status.png docs/clean.png docs/grow.png

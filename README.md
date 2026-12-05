@@ -1,0 +1,169 @@
+# partition-therapist
+
+my server was 93% full and couldn't tell me why.
+
+it had been holding on to things. old snap revisions it would never go back to. three kernels from a previous life. 3.6 gb of journal entries it kept rereading. and, the whole time, ubuntu had only ever given it half of its own disk.
+
+so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04. no dependencies, no gui, no judgement.
+
+![a terminal session: the demo server goes from 93% full to 80% after cleanup, then to 17% after growing into the unused half of its disk](docs/demo.gif)
+
+made this for myself. use it if you want ([mit](LICENSE)). the therapist is not licensed. the code is.
+
+## book a session (ubuntu 22.04)
+
+```bash
+git clone https://github.com/bitkicayi/partition-therapist.git
+cd partition-therapist
+sudo make install
+```
+
+that's it. it's python 3.10 and the standard library, which 22.04 already has.
+it installs to `/usr/local` on purpose: the therapist does its real work as root, and `sudo` doesn't look in `~/.local/bin`.
+you get `partition-therapist` and its short name, `therapist`. `sudo make uninstall` ends the relationship cleanly.
+
+two optional friends, only for the parts that need them:
+
+```bash
+sudo apt install smartmontools      # health: smart / nvme
+sudo apt install cloud-guest-utils  # grow: growpart, for disks resized in the cloud
+```
+
+don't want to install anything yet? `python3 -m partition_therapist --demo` from the repo meets a made-up patient instead of yours.
+
+## the couch
+
+```bash
+therapist
+```
+
+with no arguments in a terminal, you get the couch: five tabs, one patient.
+
+| key | does |
+|---|---|
+| `1`–`5`, `Tab`, `←` `→` | status · usage · health · clean · grow |
+| `↑` `↓` `PgUp` `PgDn` | move |
+| `Enter` / `Backspace` | usage: go into a directory / back up |
+| `/` | usage: type a path |
+| `Space` then `a` | clean: pick targets, then apply |
+| `Enter` or `a` | grow: apply the selected proposal |
+| `r` | refresh this tab |
+| `L` | switch english ⇄ turkish |
+| `q` | end the session |
+
+anything that changes the disk drops out of the tui, runs where you can see it, and waits for you to press enter. without root, the couch is read-only and says so.
+
+## sessions, one at a time
+
+```bash
+# how is everyone feeling. exits 1 if something is critical, for your cron jobs
+therapist status
+
+# where did it all go
+therapist usage /var
+
+# the hard conversations (needs root and smartmontools)
+sudo therapist health
+
+# what it could let go of. this only looks.
+therapist clean -v
+
+# letting go, with consent, one target at a time
+sudo therapist clean --apply
+
+# only these. scripts can skip the questions with -y
+sudo therapist clean --apply journal snap -y
+
+# the part of itself it didn't know it had
+sudo therapist grow
+sudo therapist grow --apply 1
+
+# everything speaks json, for when a robot is the one asking
+therapist status --json | jq '.warnings'
+```
+
+![status of the demo server: root at 93%, /srv/backup out of inodes](docs/status.png)
+
+![clean: seven targets, 12.6 gb the demo server was holding on to](docs/clean.png)
+
+## letting go (`clean`)
+
+| target | what goes | what stays |
+|---|---|---|
+| `apt-cache` | downloaded `.deb` files | installed packages |
+| `autoremove` | orphaned dependencies, old kernels (`apt autoremove --purge`) | the kernel you are running |
+| `journal` | journal entries beyond 200 mb | the most recent 200 mb |
+| `snap` | disabled snap revisions | the active revision of every snap |
+| `docker` | stopped containers, dangling images, build cache | volumes. always. |
+| `crash` | `/var/crash/*.crash` | everything else in there |
+| `oldlogs` | rotated logs in `/var/log` (`*.gz`, `*.1`, `*.old`) | the logs being written right now |
+
+every target shows its estimate and its exact commands before anything happens (`-v`).
+`--apply` still asks, target by target. nothing is ever deleted because a screen said it was fine.
+
+## the other half (`grow`)
+
+the ubuntu 22.04 server installer puts `/` on lvm and gives it half the disk, at most 100 gb. the rest sits in the volume group, unused, forever, unless someone tells it.
+`grow` tells it. it also finds space left at the end of a disk after you resized it in the cloud, and grows the last partition and its filesystem (ext4, xfs, btrfs, or an lvm pv underneath them).
+
+![grow: 362 gb waiting in ubuntu-vg, 327 gb at the end of /dev/sda](docs/grow.png)
+
+it only grows. it never shrinks, moves or deletes a partition.
+before it touches anything you type the device name, not `y`: `sda1` for a partition, `ubuntu-vg/ubuntu-lv` for a logical volume (lv names repeat across volume groups; your consent shouldn't). the steps it runs are printed first, and they are the same ones you would type yourself (`growpart`, `pvresize`, `lvextend -r`, `resize2fs`).
+
+## boundaries
+
+- read-only by default. root only when you ask for a change.
+- every change is shown before it runs and confirmed before it starts.
+- every command it runs goes into `/var/log/partition-therapist.log`, with its exit code.
+- one failed step stops the rest.
+- it never touches docker volumes, never shrinks or deletes a partition, and never brings up your ex.
+
+## it speaks turkish
+
+```bash
+therapist --lang tr status
+```
+
+it reads `$LANG`, so a turkish system gets turkish without asking. `PT_LANG=en` or `--lang en` overrides it; `L` switches in the tui.
+command names, target ids and json keys stay english in both, so scripts don't have to be bilingual.
+
+![the tui in turkish, health tab](docs/tui-tr.png)
+
+## when therapy fails
+
+**`health` says "unknown".** it needs root and `smartmontools`. some usb enclosures refuse to forward smart at all; that's between them and their firmware.
+
+**`grow` found nothing, but i know there's space.** run it with `sudo`: lvm can't be read without root. gaps under 1 gib are ignored on purpose.
+
+**`grow` says `growpart` is missing.** `sudo apt install cloud-guest-utils`. it's the one tool that grows a partition while it's mounted.
+
+**`usage` says some entries could not be read.** permission denied. `sudo therapist usage /` sees everything.
+
+**the docker estimate was wrong.** docker's reclaimable numbers are estimates, and so is ours. it's labeled as one.
+
+**`clean` freed less than it said.** estimates count files, the disk counts blocks, and snapd sometimes keeps a revision until it's done updating. try again after it's finished.
+
+this is still a weekend project, not a replacement for backups. back up first. the therapist would.
+
+## the patient is fake
+
+```bash
+therapist --demo
+```
+
+`--demo` swaps your machine for a made-up home server with every problem in this readme: a 93% full root, 362 gb nobody's using in the volume group, an hdd with pending sectors, a backup disk out of inodes, and a directory called `backups-final-FINAL-v3`.
+"applying" anything in demo mode prints the commands and changes only the fake server, so you can watch the whole story without consequences. the screenshots and the gif above are this patient.
+
+## poking the machine
+
+```bash
+make test      # 41 tests, no dependencies, including the tui driven through a fake terminal
+make lint      # pyflakes
+make demo      # rerecords docs/demo.gif (needs vhs)
+make screens   # retakes the screenshots (needs vhs)
+```
+
+ci does `lint`, `test` and a real install/uninstall on ubuntu 22.04.
+before 0.1.0, every `--apply` path also ran for real, as root, in a throwaway 22.04 vm: a cloud-resized ext4 partition, a half-used volume group, and a partition-backed pv. all grown while mounted, checksums intact.
+history lives in [CHANGELOG.md](CHANGELOG.md).

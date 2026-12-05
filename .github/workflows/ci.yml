@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  session:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: the only dependency is for the linter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pyflakes
+      - name: lint
+        run: make lint
+      - name: test
+        run: make test
+      - name: install, run, uninstall
+        run: |
+          sudo make install
+          partition-therapist --demo --lang en status || test $? -eq 1
+          therapist --version
+          sudo make uninstall
+          test ! -e /usr/local/bin/partition-therapist

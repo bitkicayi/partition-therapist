@@ -1,0 +1,103 @@
+"""Per-directory space analysis (ncdu-like, read-only)."""
+from __future__ import annotations
+
+import heapq
+import os
+import stat
+
+
+def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> dict:
+    """Disk space taken by each entry directly under `path`.
+
+    Returns {path, total, entries:[{name,path,size,is_dir,other_fs}], files:[{path,size}], errors}.
+    Hard links are counted once; with `one_fs` other filesystems are not entered.
+    """
+    path = os.path.abspath(path)
+    root_dev = os.lstat(path).st_dev
+    seen_inodes: set[tuple[int, int]] = set()
+    biggest: list[tuple[int, str]] = []
+    errors = 0
+    counter = 0
+
+    def size_of(p: str, st: os.stat_result) -> int:
+        nonlocal errors, counter
+        if st.st_nlink > 1 and not stat.S_ISDIR(st.st_mode):
+            key = (st.st_dev, st.st_ino)
+            if key in seen_inodes:
+                return 0
+            seen_inodes.add(key)
+        total = st.st_blocks * 512
+        if stat.S_ISREG(st.st_mode):
+            if len(biggest) < top_files:
+                heapq.heappush(biggest, (total, p))
+            elif total > biggest[0][0]:
+                heapq.heapreplace(biggest, (total, p))
+            return total
+        if not stat.S_ISDIR(st.st_mode):
+            return total
+        if one_fs and st.st_dev != root_dev:
+            return 0
+        stack = [p]
+        while stack:
+            d = stack.pop()
+            try:
+                it = os.scandir(d)
+            except OSError:
+                errors += 1
+                continue
+            with it:
+                for e in it:
+                    try:
+                        est = e.stat(follow_symlinks=False)
+                    except OSError:
+                        errors += 1
+                        continue
+                    if est.st_nlink > 1 and not stat.S_ISDIR(est.st_mode):
+                        key = (est.st_dev, est.st_ino)
+                        if key in seen_inodes:
+                            continue
+                        seen_inodes.add(key)
+                    b = est.st_blocks * 512
+                    total += b
+                    if stat.S_ISDIR(est.st_mode):
+                        if not one_fs or est.st_dev == root_dev:
+                            stack.append(e.path)
+                    elif stat.S_ISREG(est.st_mode):
+                        if len(biggest) < top_files:
+                            heapq.heappush(biggest, (b, e.path))
+                        elif b > biggest[0][0]:
+                            heapq.heapreplace(biggest, (b, e.path))
+                    counter += 1
+                    if progress and counter % 5000 == 0:
+                        progress(counter)
+        return total
+
+    entries = []
+    try:
+        children = list(os.scandir(path))
+    except OSError:
+        children = []
+        errors += 1
+    for e in children:
+        try:
+            st = e.stat(follow_symlinks=False)
+        except OSError:
+            errors += 1
+            continue
+        other_fs = one_fs and st.st_dev != root_dev
+        entries.append({
+            "name": e.name,
+            "path": e.path,
+            "size": 0 if other_fs else size_of(e.path, st),
+            "is_dir": stat.S_ISDIR(st.st_mode),
+            "other_fs": other_fs,
+        })
+    entries.sort(key=lambda x: x["size"], reverse=True)
+    files = [{"path": p, "size": s} for s, p in sorted(biggest, reverse=True)]
+    return {
+        "path": path,
+        "total": sum(x["size"] for x in entries),
+        "entries": entries,
+        "files": files,
+        "errors": errors,
+    }

@@ -1,0 +1,304 @@
+"""partition-therapist command line."""
+from __future__ import annotations
+
+import argparse
+import json
+import shlex
+import os
+import sys
+
+from . import __version__, clean, common, grow, health, i18n, status, usage
+from .common import human
+from .i18n import _
+
+_TTY = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+PROG = "partition-therapist"
+
+
+def c(text: str, color: str) -> str:
+    if not _TTY:
+        return text
+    codes = {"red": 31, "green": 32, "yellow": 33, "blue": 34, "dim": 2, "bold": 1, "cyan": 36}
+    return f"\033[{codes[color]}m{text}\033[0m"
+
+
+def pct_color(p: float | None) -> str:
+    if p is None:
+        return "dim"
+    return "red" if p >= 95 else "yellow" if p >= 85 else "green"
+
+
+def bar(p: float, width: int = 20) -> str:
+    n = round(width * min(p, 100) / 100)
+    return c("█" * n, pct_color(p)) + c("░" * (width - n), "dim")
+
+
+def dump(obj) -> None:
+    json.dump(obj, sys.stdout, ensure_ascii=False, indent=2, default=str)
+    print()
+
+
+def ask(prompt: str) -> str:
+    try:
+        return input(prompt).strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return ""
+
+
+def confirm(prompt: str) -> bool:
+    return ask(f"{prompt} {_('yn')} ").lower() in _("yes_answers").split(",")
+
+
+def need_root(what: str) -> bool:
+    if common.is_root():
+        return True
+    print(c(_("needs_root", what=what, cmd=" ".join([PROG, *sys.argv[1:]])), "red"))
+    return False
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_status(a) -> int:
+    fss = status.filesystems()
+    devs = status.block_devices()
+    warns = status.warnings(fss)
+    rc = 1 if any(w[0] == "crit" for w in warns) else 0
+    if a.json:
+        dump({"filesystems": fss, "devices": devs, "warnings": warns})
+        return rc
+
+    print(c(_("fs_title"), "bold"))
+    print(f"  {_('col_mount'):<22} {_('col_type'):<6} {_('col_size'):>7} {_('col_used'):>10} "
+          f"{_('col_avail'):>7}  {_('col_use'):<27} {_('col_inode'):>6}")
+    for f in fss:
+        ino = f"{f['inode_pct']:.0f}%" if f["inode_pct"] is not None else "-"
+        ro = c(" ro", "dim") if f["readonly"] else ""
+        print(f"  {f['target']:<22} {f['fstype']:<6} {human(f['size']):>7} {human(f['used']):>10} "
+              f"{human(f['avail']):>7}  {bar(f['use_pct'])} {f['use_pct']:>5.1f}% "
+              f"{c(f'{ino:>6}', pct_color(f['inode_pct']))}{ro}")
+
+    print(c("\n" + _("dev_title"), "bold"))
+    for depth, d in status.flatten(devs):
+        name = "  " * depth + ("└─" if depth else "") + d["name"]
+        extra = (d.get("model") or "").strip()
+        if d["type"] == "disk":
+            extra += " " + ("HDD" if d.get("rota") else "SSD") + (f"/{d['tran']}" if d.get("tran") else "")
+        mps = ", ".join(status.mountpoints(d))
+        print(f"  {name:<30} {d['type']:<5} {human(d['size']):>7} {d.get('fstype') or '':<12} "
+              f"{c(f'{mps:<14}', 'cyan')} {c(extra.strip(), 'dim')}")
+
+    print(c("\n" + _("warn_title"), "bold"))
+    if not warns:
+        print("  " + c(_("no_warnings"), "green"))
+    for lvl, msg in warns:
+        print("  " + c(("✖ " if lvl == "crit" else "⚠ ") + msg, "red" if lvl == "crit" else "yellow"))
+    return rc
+
+
+def cmd_usage(a) -> int:
+    path = a.path or ("/" if common.DEMO else ".")
+    if not common.DEMO and not os.path.isdir(path):
+        print(c(_("not_a_dir", path=path), "red"))
+        return 2
+    if not a.json and sys.stderr.isatty():
+        print(c(_("scanning", path=os.path.abspath(path)), "dim"), file=sys.stderr)
+    r = usage.scan(path, top_files=a.top, one_fs=not a.all_fs)
+    if a.json:
+        r["entries"] = r["entries"][: a.top]
+        dump(r)
+        return 0
+    total = r["total"] or 1
+    print(c(f"{r['path']}  {_('total', size=human(r['total']))}", "bold"))
+    for e in r["entries"][: a.top]:
+        p = 100 * e["size"] / total
+        name = e["name"] + ("/" if e["is_dir"] else "")
+        tag = c("  " + _("other_fs"), "dim") if e["other_fs"] else ""
+        print(f"  {human(e['size']):>7} {bar(p, 15)} {p:5.1f}%  {c(name, 'cyan') if e['is_dir'] else name}{tag}")
+    if r["files"]:
+        print(c("\n" + _("biggest_files"), "bold"))
+        for f in r["files"]:
+            print(f"  {human(f['size']):>7}  {f['path']}")
+    if r["errors"]:
+        print(c("\n" + _("unreadable", n=r["errors"]), "yellow"))
+    return 0
+
+
+def cmd_health(a) -> int:
+    res = health.check_all()
+    worst = max([{"fail": 2, "warn": 1}.get(r["status"], 0) for r in res] or [0])
+    if a.json:
+        dump(res)
+        return worst
+    colors = {"ok": "green", "warn": "yellow", "fail": "red", "unknown": "dim"}
+    for r in res:
+        print(f"{c(r['device'], 'bold')}  {r['model']}  {human(r['size'])}   "
+              f"{c(_('st_' + r['status']), colors[r['status']])}")
+        bits = []
+        if r["temp_c"] is not None:
+            bits.append(_("h_temp", t=r["temp_c"]))
+        if r["power_on_hours"] is not None:
+            bits.append(_("h_hours", h=i18n.num(r['power_on_hours'])))
+        if r["details"].get("percentage_used") is not None:
+            bits.append(_("h_wear", p=r["details"]["percentage_used"]))
+        if bits:
+            print("   " + c(" · ".join(bits), "dim"))
+        for i in r["issues"]:
+            print("   " + c("• " + i, "yellow"))
+    return worst
+
+
+def cmd_clean(a) -> int:
+    ts = clean.targets()
+    if a.json:
+        dump([t.to_dict() for t in ts])
+        return 0
+    selectable = [t for t in ts if t.available and t.steps]
+    total = sum(t.size or 0 for t in selectable)
+    print(c(_("clean_title"), "bold") + ("" if a.apply else "  " + c(_("clean_preview"), "dim")))
+    for t in ts:
+        if not t.available:
+            print(f"  {'-':>7}  {c(f'{t.name:<28}', 'dim')} {' ' * 12} {c(t.note, 'dim')}")
+            continue
+        size = human(t.size) if t.size is not None else "?"
+        col = "green" if t.steps else "dim"
+        print(f"  {c(f'{size:>7}', col)}  {t.name:<28} {c(f'{t.id:<12}', 'cyan')} {c(t.note, 'dim')}")
+        if a.verbose:
+            print(f"           {c(t.desc, 'dim')}")
+            for s in t.steps[:5]:
+                print(f"           {c('$ ' + shlex.join(s), 'dim')}")
+            if len(t.steps) > 5:
+                print(f"           {c(_('clean_more', n=len(t.steps) - 5), 'dim')}")
+    print(c("\n  " + _("clean_total", size=human(total)), "bold"))
+
+    if not a.apply:
+        print(c("  " + _("clean_hint"), "dim"))
+        return 0
+    unknown = set(a.targets) - {t.id for t in ts}
+    if unknown:
+        print(c(_("unknown_target", ids=", ".join(sorted(unknown))), "red"))
+        return 2
+    if not need_root(_("what_clean")):
+        return 1
+    ok = True
+    for t in selectable:
+        if a.targets and t.id not in a.targets:
+            continue
+        if not a.yes and not confirm("\n" + _("clean_ask", name=t.name, size=human(t.size))):
+            continue
+        common.log(f"CLEAN {t.id} est={t.size}")
+        ok &= common.execute(t.steps)
+    return 0 if ok else 1
+
+
+def cmd_grow(a) -> int:
+    props, notes = grow.proposals()
+    if a.json:
+        dump({"proposals": [p.to_dict() for p in props], "notes": notes})
+        return 0
+    for n in notes:
+        print(c("• " + n, "yellow"))
+    if not props:
+        print(c(_("grow_none"), "green"))
+        return 0
+    for i, p in enumerate(props, 1):
+        print(f"{c(f'[{i}]', 'bold')} {c('+' + human(p.gain), 'green')}  {p.desc}")
+        for s in p.steps:
+            print("      " + c("$ " + shlex.join(s), "dim"))
+        if p.missing:
+            print("      " + c(_("grow_missing", pkgs=" ".join(p.missing)), "yellow"))
+    if a.apply is None:
+        print(c("\n" + _("grow_hint"), "dim"))
+        return 0
+    if not 1 <= a.apply <= len(props):
+        print(c(_("grow_bad_n", n=a.apply), "red"))
+        return 2
+    p = props[a.apply - 1]
+    if p.missing:
+        print(c(_("grow_install_first", pkgs=" ".join(p.missing)), "red"))
+        return 1
+    if not need_root(_("what_grow")):
+        return 1
+    print(c("\n" + _("grow_warning", dev=p.target), "yellow"))
+    if ask(_("grow_type", dev=p.target)) != p.target:
+        print(_("cancelled"))
+        return 1
+    common.log(f"GROW {p.kind} {p.target} gain={p.gain}")
+    return 0 if common.execute(p.steps) else 1
+
+
+def cmd_tui(_a) -> int:
+    from .tui import main as tui_main
+    return tui_main()
+
+
+# ---------------------------------------------------------------- argparse
+
+def build_parser() -> argparse.ArgumentParser:
+    # --lang / --demo work before or after the subcommand
+    common_opts = argparse.ArgumentParser(add_help=False)
+    common_opts.add_argument("--lang", choices=i18n.LANGS, default=argparse.SUPPRESS, help=_("h_lang"))
+    common_opts.add_argument("--demo", action="store_true", default=argparse.SUPPRESS, help=_("h_demo"))
+
+    ap = argparse.ArgumentParser(prog=PROG, description=_("app_desc"), parents=[common_opts])
+    ap.add_argument("--version", action="version", version=f"{PROG} {__version__}")
+    sub = ap.add_subparsers(dest="cmd")
+
+    def add(name, help_key, fn):
+        s = sub.add_parser(name, help=_(help_key), parents=[common_opts])
+        s.set_defaults(fn=fn)
+        return s
+
+    s = add("status", "h_status", cmd_status)
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("usage", "h_usage", cmd_usage)
+    s.add_argument("path", nargs="?")
+    s.add_argument("-n", "--top", type=int, default=15, help=_("h_top"))
+    s.add_argument("--all-fs", action="store_true", help=_("h_allfs"))
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("health", "h_health", cmd_health)
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("clean", "h_clean", cmd_clean)
+    s.add_argument("targets", nargs="*", help=_("h_targets"))
+    s.add_argument("--apply", action="store_true", help=_("h_apply_clean"))
+    s.add_argument("-y", "--yes", action="store_true", help=_("h_yes"))
+    s.add_argument("-v", "--verbose", action="store_true", help=_("h_verbose"))
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("grow", "h_grow", cmd_grow)
+    s.add_argument("--apply", type=int, metavar="N", help=_("h_apply_grow"))
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    add("tui", "h_tui", cmd_tui)
+    return ap
+
+
+def _pre_lang(argv: list[str]) -> str | None:
+    """--lang must be known before the parser is built, so --help is translated too."""
+    for i, x in enumerate(argv):
+        if x == "--lang" and i + 1 < len(argv):
+            return argv[i + 1]
+        if x.startswith("--lang="):
+            return x.split("=", 1)[1]
+    return None
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    i18n.set_lang(_pre_lang(argv))
+    a = build_parser().parse_args(argv)
+    if getattr(a, "demo", False):
+        from . import demo
+        demo.install()
+    try:
+        if not getattr(a, "fn", None):
+            if sys.stdout.isatty():
+                return cmd_tui(a)
+            return cmd_status(argparse.Namespace(json=False))
+        return a.fn(a)
+    except KeyboardInterrupt:
+        print()
+        return 130

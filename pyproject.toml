@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=59"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "partition-therapist"
+version = "0.1.0"
+description = "disk management for ubuntu 22.04 servers (cli + tui). it listens. it cleans. it never judges."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+partition-therapist = "partition_therapist.cli:main"
+therapist = "partition_therapist.cli:main"
+
+[tool.setuptools]
+packages = ["partition_therapist"]

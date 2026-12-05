@@ -1,0 +1,463 @@
+"""partition-therapist interactive terminal interface (standard library only: curses)."""
+from __future__ import annotations
+
+import curses
+import locale
+import os
+import shlex
+import threading
+import time
+
+from . import clean, common, grow, health, i18n, status, usage
+from .common import human
+from .i18n import _
+
+TABS = ["tab_status", "tab_usage", "tab_health", "tab_clean", "tab_grow"]
+HELP = ["help_status", "help_usage", "help_status", "help_clean", "help_grow"]
+
+GREEN, YELLOW, RED, CYAN, HEAD, SEL = range(1, 7)
+
+
+class Tab:
+    def __init__(self):
+        self.data = None
+        self.loading = False
+        self.error = None
+        self.cursor = 0
+        self.scroll = 0
+        self.progress = 0
+
+
+class App:
+    def __init__(self, scr):
+        self.scr = scr
+        self.tab = 0
+        self.tabs = [Tab() for _ in TABS]
+        self.msg = ""
+        self.msg_until = 0.0
+        self.usage_path = "/" if common.DEMO else os.getcwd()
+        self.clean_sel: set[str] = set()
+        self.loaders = [self._load_status, self._load_usage, lambda: health.check_all(),
+                        lambda: clean.targets(), lambda: grow.proposals()]
+
+    # ------------------------------------------------------------ data
+    def _load_status(self):
+        fss = status.filesystems()
+        return {"fs": fss, "devs": status.block_devices(), "warns": status.warnings(fss)}
+
+    def _load_usage(self):
+        t = self.tabs[1]
+        return usage.scan(self.usage_path, top_files=10,
+                          progress=lambda n: setattr(t, "progress", n))
+
+    def load(self, i: int):
+        t = self.tabs[i]
+        if t.loading:
+            return
+        t.loading, t.error, t.progress = True, None, 0
+
+        def work():
+            try:
+                t.data = self.loaders[i]()
+            except Exception as e:  # never take the interface down
+                t.error = str(e)
+            t.loading = False
+            if i == 3 and t.data:  # drop selections that no longer exist
+                valid = {x.id for x in t.data if x.available and x.steps}
+                self.clean_sel &= valid
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def flash(self, msg: str, secs: float = 4):
+        self.msg, self.msg_until = msg, time.time() + secs
+
+    # ------------------------------------------------------------ drawing
+    def put(self, y, x, text, attr=0):
+        h, w = self.scr.getmaxyx()
+        if 0 <= y < h and x < w - 1:
+            try:
+                self.scr.addnstr(y, x, text, w - 1 - x, attr)
+            except curses.error:
+                pass
+
+    @staticmethod
+    def pc(p):
+        if p is None:
+            return curses.A_DIM
+        return curses.color_pair(RED if p >= 95 else YELLOW if p >= 85 else GREEN)
+
+    def bar(self, p, width=20):
+        n = round(width * min(p or 0, 100) / 100)
+        return [("█" * n, self.pc(p)), ("░" * (width - n), curses.A_DIM)]
+
+    def lines(self) -> list[tuple[list, object]]:
+        """Lines of the active tab: (segments, selectable key | None)."""
+        t = self.tabs[self.tab]
+        B, D = curses.A_BOLD, curses.A_DIM
+        if t.error:
+            return [([(_("error", e=t.error), curses.color_pair(RED))], None)]
+        if t.data is None:
+            extra = f" ({_('n_entries', n=t.progress)})" if t.progress else ""
+            return [([(_("loading") + extra, D)], None)]
+        L = []
+        d = t.data
+
+        if self.tab == 0:
+            L.append(([(f"{_('col_mount'):<22} {_('col_type'):<6} {_('col_size'):>7} {_('col_used'):>10} {_('col_avail'):>7}  {_('col_use')}", B)], None))
+            for f in d["fs"]:
+                ino = f"inode {f['inode_pct']:.0f}%" if f["inode_pct"] is not None else ""
+                L.append(([(f"{f['target']:<22} {f['fstype']:<6} {human(f['size']):>7} "
+                             f"{human(f['used']):>10} {human(f['avail']):>7}  ", 0),
+                           *self.bar(f["use_pct"]), (f" {f['use_pct']:5.1f}%  ", self.pc(f["use_pct"])),
+                           (ino, self.pc(f["inode_pct"]))], None))
+            if d["warns"]:
+                L.append(([], None))
+                for lvl, m in d["warns"]:
+                    L.append(([(("✖ " if lvl == "crit" else "⚠ ") + m,
+                                curses.color_pair(RED if lvl == "crit" else YELLOW))], None))
+            L.append(([], None))
+            L.append(([(_("dev_title"), B)], None))
+            for depth, dev in status.flatten(d["devs"]):
+                name = "  " * depth + ("└─" if depth else "") + dev["name"]
+                extra = (dev.get("model") or "").strip()
+                if dev["type"] == "disk":
+                    extra += " " + ("HDD" if dev.get("rota") else "SSD")
+                L.append(([(f"{name:<30} {dev['type']:<5} {human(dev['size']):>7} {dev.get('fstype') or '':<12} ", 0),
+                           (f"{', '.join(status.mountpoints(dev)):<14} ", curses.color_pair(CYAN)),
+                           (extra, D)], None))
+
+        elif self.tab == 1:
+            hdr = f"{d['path']}  {_('total', size=human(d['total']))}"
+            if t.loading:
+                hdr += f"  ({_('scanning_n', n=t.progress)})"
+            L.append(([(hdr, B)], None))
+            L.append(([("..", curses.color_pair(CYAN))], ".."))
+            total = d["total"] or 1
+            for e in d["entries"]:
+                p = 100 * e["size"] / total
+                name = e["name"] + ("/" if e["is_dir"] else "")
+                seg = [(f"{human(e['size']):>7} ", 0), *self.bar(p, 15), (f" {p:5.1f}%  ", 0),
+                       (name, curses.color_pair(CYAN) if e["is_dir"] else 0)]
+                if e["other_fs"]:
+                    seg.append(("  " + _("other_fs"), D))
+                L.append((seg, e))
+            if d["files"]:
+                L.append(([], None))
+                L.append(([(_("biggest_files"), B)], None))
+                for f in d["files"]:
+                    L.append(([(f"{human(f['size']):>7}  {f['path']}", 0)], None))
+            if d["errors"]:
+                L.append(([], None))
+                L.append(([(_("unreadable", n=d["errors"]),
+                             curses.color_pair(YELLOW))], None))
+
+        elif self.tab == 2:
+            names = {"ok": (_("st_ok"), GREEN), "warn": (_("st_warn"), YELLOW),
+                     "fail": (_("st_fail"), RED), "unknown": (_("st_unknown"), 0)}
+            for r in d:
+                label, col = names[r["status"]]
+                L.append(([(f"{r['device']}  ", B), (f"{r['model']}  {human(r['size'])}   ", 0),
+                           (label, curses.color_pair(col) | B)], None))
+                bits = []
+                if r["temp_c"] is not None:
+                    bits.append(_("h_temp", t=r["temp_c"]))
+                if r["power_on_hours"] is not None:
+                    bits.append(_("h_hours", h=i18n.num(r['power_on_hours'])))
+                if r["details"].get("percentage_used") is not None:
+                    bits.append(_("h_wear", p=r["details"]["percentage_used"]))
+                if bits:
+                    L.append(([("   " + " · ".join(bits), D)], None))
+                for i in r["issues"]:
+                    L.append(([("   • " + i, curses.color_pair(YELLOW))], None))
+                L.append(([], None))
+
+        elif self.tab == 3:
+            sel_total = 0
+            for x in d:
+                if not x.available:
+                    L.append(([(f"    {'-':>7}  {x.name:<28} ", D), (x.note, D)], None))
+                    continue
+                usable = bool(x.steps)
+                on = x.id in self.clean_sel
+                if on:
+                    sel_total += x.size or 0
+                box = "[x]" if on else "[ ]" if usable else "   "
+                size = human(x.size) if x.size is not None else "?"
+                L.append(([(f"{box} ", B), (f"{size:>7}  ", curses.color_pair(GREEN) if usable else D),
+                           (f"{x.name:<28} ", 0 if usable else D), (x.note, D)], x if usable else None))
+                L.append(([(f"              {x.desc}", D)], None))
+            L.append(([], None))
+            L.append(([(_("selected", n=len(self.clean_sel), size=human(sel_total)), B)], None))
+
+        elif self.tab == 4:
+            props, notes = d
+            for n in notes:
+                L.append(([("• " + n, curses.color_pair(YELLOW))], None))
+            if not props:
+                L.append(([(_("grow_none"), curses.color_pair(GREEN))], None))
+            for i, p in enumerate(props, 1):
+                if notes or i > 1:
+                    L.append(([], None))
+                L.append(([(f"[{i}] ", B), ("+" + human(p.gain) + "  ", curses.color_pair(GREEN) | B),
+                           (p.desc, 0)], p))
+                for s in p.steps:
+                    L.append(([("      $ " + shlex.join(s), D)], None))
+                if p.missing:
+                    L.append(([("      " + _("grow_missing", pkgs=" ".join(p.missing)),
+                                curses.color_pair(YELLOW))], None))
+        return L
+
+    def draw(self):
+        self.scr.erase()
+        h, w = self.scr.getmaxyx()
+        # title bar and tabs
+        who = _("who_root") if common.is_root() else _("who_user")
+        demo = " · demo" if common.DEMO else ""
+        self.put(0, 0, f" partition-therapist · {who}{demo} · {i18n.lang()} ".ljust(w),
+                 curses.color_pair(HEAD) | curses.A_BOLD)
+        x = 1
+        for i, name in enumerate(TABS):
+            label = f" {i + 1} {_(name)} "
+            self.put(1, x, label, curses.A_REVERSE | curses.A_BOLD if i == self.tab else curses.A_DIM)
+            x += len(label) + 1
+
+        t = self.tabs[self.tab]
+        L = self.lines()
+        sel = [i for i, (_s, k) in enumerate(L) if k is not None]
+        t.cursor = max(0, min(t.cursor, len(sel) - 1)) if sel else 0
+        cur_line = sel[t.cursor] if sel else -1
+
+        body_h = h - 4
+        if cur_line >= 0:
+            if cur_line < t.scroll:
+                t.scroll = cur_line
+            elif cur_line >= t.scroll + body_h:
+                t.scroll = cur_line - body_h + 1
+        t.scroll = max(0, min(t.scroll, max(0, len(L) - body_h)))
+
+        for row, idx in enumerate(range(t.scroll, min(len(L), t.scroll + body_h))):
+            segs, _k = L[idx]
+            y, cx = row + 3, 1
+            if idx == cur_line:
+                self.put(y, 0, " " * (w - 1), curses.color_pair(SEL))
+            for text, attr in segs:
+                self.put(y, cx, text, (curses.color_pair(SEL) | curses.A_BOLD) if idx == cur_line else attr)
+                cx += len(text)
+
+        foot = self.msg if time.time() < self.msg_until else f" {_(HELP[self.tab])} · {_('help_common')}"
+        self.put(h - 1, 0, foot.ljust(w), curses.A_REVERSE)
+        self.scr.refresh()
+
+    # ------------------------------------------------------------ dialogs
+    def dialog(self, lines: list[str], require: str | None = None) -> bool:
+        h, w = self.scr.getmaxyx()
+        bw = min(w - 4, max(len(s) for s in lines + [require or ""]) + 6)
+        bw = max(bw, 40)
+        bh = len(lines) + (5 if require else 4)
+        y0, x0 = max(0, (h - bh) // 2), max(0, (w - bw) // 2)
+        win = curses.newwin(bh, bw, y0, x0)
+        win.keypad(True)
+        win.bkgd(" ", curses.color_pair(HEAD))
+        win.box()
+        for i, s in enumerate(lines):
+            win.addnstr(1 + i, 2, s, bw - 4)
+        if require:
+            win.addnstr(len(lines) + 2, 2, _("type_to_confirm", dev=require), bw - 4, curses.A_BOLD)
+            curses.echo()
+            curses.curs_set(1)
+            try:
+                typed = win.getstr(len(lines) + 3, 2, 60).decode(errors="ignore").strip()
+            finally:
+                curses.noecho()
+                curses.curs_set(0)
+            return typed == require
+        win.addnstr(len(lines) + 2, 2, _("continue_q", yn=_("yn")), bw - 4, curses.A_BOLD)
+        win.refresh()
+        while True:
+            k = win.getch()
+            if k in (ord("e"), ord("E"), ord("y"), ord("Y")):
+                return True
+            if k in (ord("h"), ord("H"), ord("n"), ord("N"), 27, 10, 13, ord("q")):
+                return False
+
+    def prompt(self, label: str, initial: str = "") -> str | None:
+        h, w = self.scr.getmaxyx()
+        self.put(h - 1, 0, (label + initial).ljust(w), curses.A_REVERSE)
+        curses.echo()
+        curses.curs_set(1)
+        self.scr.timeout(-1)
+        try:
+            s = self.scr.getstr(h - 1, len(label), w - len(label) - 2).decode(errors="ignore").strip()
+        finally:
+            curses.noecho()
+            curses.curs_set(0)
+            self.scr.timeout(250)
+        return s or None
+
+    def run_steps(self, title: str, steps: list[list[str]]):
+        """Suspends curses and runs the commands where the user can see them."""
+        curses.def_prog_mode()
+        curses.endwin()
+        print(f"\n=== {title} ===")
+        ok = common.execute(steps)
+        print("\n" + _("done_enter" if ok else "fail_enter"), end="", flush=True)
+        try:
+            input()
+        except EOFError:
+            pass
+        curses.reset_prog_mode()
+        self.scr.clear()
+        return ok
+
+    # ------------------------------------------------------------ actions
+    def current(self):
+        L = self.lines()
+        keys = [k for _s, k in L if k is not None]
+        t = self.tabs[self.tab]
+        return keys[t.cursor] if keys and t.cursor < len(keys) else None
+
+    def usage_go(self, path: str):
+        path = os.path.abspath(os.path.expanduser(path))
+        if not common.DEMO and not os.path.isdir(path):
+            self.flash(" " + _("not_a_dir", path=path))
+            return
+        self.usage_path = path
+        t = self.tabs[1]
+        t.data, t.cursor, t.scroll = None, 0, 0
+        self.load(1)
+
+    def apply_clean(self):
+        d = self.tabs[3].data or []
+        chosen = [x for x in d if x.id in self.clean_sel]
+        if not chosen:
+            self.flash(_("pick_first"))
+            return
+        if not common.is_root():
+            self.flash(_("tui_root", what=_("what_clean")))
+            return
+        total = sum(x.size or 0 for x in chosen)
+        lines = [_("will_clean"), ""] + \
+                [f"  • {x.name} (~{human(x.size)})" for x in chosen] + ["", _("total_approx", size=human(total))]
+        if not self.dialog(lines):
+            return
+        steps = [s for x in chosen for s in x.steps]
+        common.log("CLEAN " + ",".join(x.id for x in chosen) + f" est={total}")
+        self.run_steps(_("what_clean"), steps)
+        self.clean_sel.clear()
+        self.reload_all()
+
+    def apply_grow(self):
+        p = self.current()
+        if p is None:
+            return
+        if p.missing:
+            self.flash(_("install_first", pkgs=" ".join(p.missing)))
+            return
+        if not common.is_root():
+            self.flash(_("tui_root", what=_("what_grow")))
+            return
+        lines = [p.desc, "", _("commands")] + ["  $ " + shlex.join(s) for s in p.steps] + \
+                ["", _("grow_warning", dev=p.target)]
+        if not self.dialog(lines, require=p.target):
+            self.flash(" " + _("cancelled"))
+            return
+        common.log(f"GROW {p.kind} {p.target} gain={p.gain}")
+        self.run_steps(_("what_grow"), p.steps)
+        self.reload_all()
+
+    def reload_all(self):
+        for i, t in enumerate(self.tabs):
+            if t.data is not None or i == self.tab:
+                t.data = None
+                self.load(i)
+
+    def key(self, k) -> bool:
+        t = self.tabs[self.tab]
+        if k in (ord("q"), 27):
+            return False
+        if ord("1") <= k <= ord(str(len(TABS))):
+            self.tab = k - ord("1")
+        elif k in (9, curses.KEY_RIGHT):
+            self.tab = (self.tab + 1) % len(TABS)
+        elif k in (curses.KEY_BTAB, curses.KEY_LEFT):
+            self.tab = (self.tab - 1) % len(TABS)
+        elif k in (curses.KEY_UP, ord("k")):
+            t.cursor = max(0, t.cursor - 1)
+        elif k in (curses.KEY_DOWN, ord("j")):
+            t.cursor += 1
+        elif k == curses.KEY_PPAGE:
+            t.cursor = max(0, t.cursor - 10)
+        elif k == curses.KEY_NPAGE:
+            t.cursor += 10
+        elif k == curses.KEY_HOME:
+            t.cursor = 0
+        elif k == curses.KEY_END:
+            t.cursor = 10**9
+        elif k == ord("r"):
+            t.data = None
+            self.load(self.tab)
+        elif k == ord("L"):
+            i18n.set_lang("tr" if i18n.lang() == "en" else "en")
+            for i in (2, 3, 4):  # these carry translated text inside their data
+                if self.tabs[i].data is not None:
+                    self.tabs[i].data = None
+                    self.load(i)
+        elif self.tab == 1:
+            if k in (10, 13, curses.KEY_ENTER):
+                e = self.current()
+                if e == "..":
+                    self.usage_go(os.path.dirname(self.usage_path))
+                elif e and e["is_dir"] and not e["other_fs"]:
+                    self.usage_go(e["path"])
+            elif k in (curses.KEY_BACKSPACE, 127, 8, ord("h")):
+                self.usage_go(os.path.dirname(self.usage_path))
+            elif k == ord("/"):
+                p = self.prompt(_("path_prompt"))
+                if p:
+                    self.usage_go(p)
+        elif self.tab == 3:
+            if k == ord(" "):
+                x = self.current()
+                if x:
+                    self.clean_sel ^= {x.id}
+                    t.cursor += 1
+            elif k == ord("a"):
+                self.apply_clean()
+        elif self.tab == 4 and k in (ord("a"), 10, 13, curses.KEY_ENTER):
+            self.apply_grow()
+
+        if self.tabs[self.tab].data is None and not self.tabs[self.tab].loading:
+            self.load(self.tab)
+        return True
+
+    def loop(self):
+        self.load(0)
+        while True:
+            self.draw()
+            k = self.scr.getch()
+            if k == -1:
+                continue
+            if k == curses.KEY_RESIZE:
+                continue
+            if not self.key(k):
+                return
+
+
+def _main(scr):
+    curses.curs_set(0)
+    curses.use_default_colors()
+    for pair, fg, bg in ((GREEN, curses.COLOR_GREEN, -1), (YELLOW, curses.COLOR_YELLOW, -1),
+                         (RED, curses.COLOR_RED, -1), (CYAN, curses.COLOR_CYAN, -1),
+                         (HEAD, curses.COLOR_BLACK, curses.COLOR_CYAN),
+                         (SEL, curses.COLOR_BLACK, curses.COLOR_WHITE)):
+        curses.init_pair(pair, fg, bg)
+    scr.keypad(True)
+    scr.timeout(250)  # redraw periodically while background loads finish
+    App(scr).loop()
+
+
+def main() -> int:
+    locale.setlocale(locale.LC_ALL, "")
+    os.environ.setdefault("ESCDELAY", "50")
+    curses.wrapper(_main)
+    return 0
