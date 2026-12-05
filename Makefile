@@ -2,6 +2,8 @@ PREFIX ?= /usr/local
 LIB := $(DESTDIR)$(PREFIX)/lib/partition-therapist
 BIN := $(DESTDIR)$(PREFIX)/bin
 MODULES := $(notdir $(wildcard partition_therapist/*.py))
+UNITS := $(DESTDIR)$(PREFIX)/lib/systemd/system
+UNIT_FILES := partition-therapist-watch.service partition-therapist-watch.timer
 
 .PHONY: install uninstall test lint demo screens deb
 
@@ -13,14 +15,18 @@ install:
 		"$(PREFIX)/lib/partition-therapist" > $(BIN)/partition-therapist
 	chmod 755 $(BIN)/partition-therapist
 	ln -sf partition-therapist $(BIN)/therapist
-
+	install -d $(UNITS)
+	for u in $(UNIT_FILES); do sed 's|@BIN@|$(PREFIX)/bin|' packaging/systemd/$$u > $(UNITS)/$$u; chmod 644 $(UNITS)/$$u; done
+	-test -d /run/systemd/system && systemctl daemon-reload
 # removes only the files it installed, one by one. no rm -rf on a variable.
 uninstall:
 	rm -f $(addprefix $(LIB)/partition_therapist/,$(MODULES))
 	rm -rf $(LIB)/partition_therapist/__pycache__
 	-rmdir $(LIB)/partition_therapist $(LIB)
 	rm -f $(BIN)/partition-therapist $(BIN)/therapist
-
+	-test -d /run/systemd/system && systemctl disable --now partition-therapist-watch.timer 2>/dev/null
+	rm -f $(addprefix $(UNITS)/,$(UNIT_FILES))
+	-test -d /run/systemd/system && systemctl daemon-reload
 test:
 	python3 -m unittest discover -s tests -t . -v
 
@@ -33,7 +39,7 @@ demo:
 
 screens:
 	vhs docs/screens.tape
-	python3 docs/crop.py docs/status.png docs/clean.png docs/grow.png docs/reflect.png
+	python3 docs/crop.py docs/status.png docs/clean.png docs/grow.png docs/reflect.png docs/watch.png
 
 # a .deb for people who'd rather not clone anything. stdlib python, so "all" architectures.
 # builds in a fresh temporary tree each time; nothing outside build/ and dist/ is touched.

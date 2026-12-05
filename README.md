@@ -101,6 +101,9 @@ sudo therapist grow --apply 1
 # what it thinks you should think about. it never deletes any of it
 therapist reflect
 
+# how fast things are getting worse, from a daily diary. exits 1 if something fills up within --days (14)
+therapist watch
+
 # everything speaks json, for when a robot is the one asking
 therapist status --json | jq '.warnings'
 ```
@@ -148,6 +151,21 @@ some things take up a lot of space and still aren't the therapist's call. a venv
 | docker images | no container uses them, not even a stopped one, and they're over 90 days old |
 
 ![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)
+
+## keeping a diary (`watch`)
+
+one visit says how full the disk is. it takes a few visits to say how fast.
+`watch --record` writes one line a day to `/var/lib/partition-therapist/history.jsonl`: how much each filesystem uses. `watch` draws a straight line through the last 30 days and tells you when it hits the ceiling. `status` (and the tui) warn when that is within 30 days, and call it critical within 7.
+
+```bash
+sudo systemctl enable --now partition-therapist-watch.timer   # once. it ships disabled: the diary is your call
+therapist watch
+```
+
+![watch: / gains 1.1 gb a day and is full in about six days; everything else sits still](docs/watch.png)
+
+it needs three pages over at least a day before it has an opinion. a sudden drop (you cleaned, you deleted a backup) starts a new trend; until that one has enough pages, the old rate is measured against today's free space, which is usually the question you're asking anyway.
+the timer runs once a day at low priority, sandboxed: read-only everywhere except its own folder, no network. no systemd? `sudo therapist watch --record` from cron does the same. the diary keeps 400 days and stays when you uninstall; it's yours.
 
 ## the other half (`grow`)
 

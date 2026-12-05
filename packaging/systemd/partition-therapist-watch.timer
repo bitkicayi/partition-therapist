@@ -1,0 +1,11 @@
+[Unit]
+Description=partition-therapist: a daily look at how full the disks are
+Documentation=https://github.com/bitkicayi/partition-therapist
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

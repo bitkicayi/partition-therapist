@@ -1,0 +1,17 @@
+[Unit]
+Description=partition-therapist: write today's page of the disk diary
+Documentation=https://github.com/bitkicayi/partition-therapist
+
+[Service]
+Type=oneshot
+ExecStart=@BIN@/partition-therapist --lang en watch --record
+Nice=19
+IOSchedulingClass=idle
+# it reads statvfs and writes one file. it gets nothing more.
+ProtectSystem=strict
+# creates /var/lib/partition-therapist if needed, and is the only place it may write
+StateDirectory=partition-therapist
+ProtectHome=read-only
+PrivateTmp=true
+PrivateNetwork=true
+NoNewPrivileges=true

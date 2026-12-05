@@ -4,6 +4,8 @@ the patient's file. strictly confidential, except it's on github.
 
 ## 0.4.0 (unreleased)
 
+- `watch`: a daily diary of how full each filesystem is, and the trend read out of it. "full in ~6 days (around 2026-12-12)". exits 1 when something fills up within `--days`, for whoever is watching the watcher. a cleanup starts a new trend instead of ruining the old one.
+- a systemd timer for the diary (`partition-therapist-watch.timer`), shipped disabled, sandboxed, once a day. `status` and the tui warn when a filesystem is 30 days from full, and call it critical at 7.
 - debian 12 joins too. ci runs it in a container; lint, tests, every command and a mounted `grow` also ran in a debian 12 vm. no snap there, so the snap targets just say so.
 - `status` knows about software raid. a mirror in sync, one that is rebuilding, and one that has lost a disk (with the name of the disk) each look different, and a degraded or inactive array is critical: exit 1, for your cron jobs. read from `/proc/mdstat`, so no root needed.
 - `health` reads more of what an nvme drive admits to: spare blocks running out is a failure, 80% of rated life is a warning, past 100% is a stronger one, and it says how much has been written to it.

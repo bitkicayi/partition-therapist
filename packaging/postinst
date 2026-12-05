@@ -1,0 +1,7 @@
+#!/bin/sh
+# the timer ships disabled: keeping a diary is your decision.
+#   sudo systemctl enable --now partition-therapist-watch.timer
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi

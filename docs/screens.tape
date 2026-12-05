@@ -52,3 +52,11 @@ Show
 Screenshot docs/tui-tr.png
 Hide
 Type "q"
+Sleep 1s
+
+Type "clear && therapist --demo watch"
+Enter
+Sleep 1s
+Show
+Screenshot docs/watch.png
+Hide

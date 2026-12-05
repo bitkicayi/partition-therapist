@@ -51,7 +51,7 @@ def main(version):
             put(tree, "usr/share/doc/partition-therapist/changelog.gz", gzip.compress(f.read(), 9, mtime=0))
         for extra in sorted(glob.glob(os.path.join(ROOT, "packaging", "systemd", "*"))):
             with open(extra) as f:
-                put(tree, f"usr/lib/systemd/system/{os.path.basename(extra)}", f.read())
+                put(tree, f"usr/lib/systemd/system/{os.path.basename(extra)}", f.read().replace("@BIN@", "/usr/bin"))
         with open(os.path.join(ROOT, "packaging", "control")) as f:
             control = f.read().replace("@VERSION@", version).replace("@SIZE@", str(tree_size_kib(tree)))
         put(tree, "DEBIAN/control", control)

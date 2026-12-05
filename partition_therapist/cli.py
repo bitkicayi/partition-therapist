@@ -7,7 +7,7 @@ import shlex
 import os
 import sys
 
-from . import __version__, clean, common, grow, health, i18n, reflect, status, usage
+from . import __version__, clean, common, grow, health, i18n, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -63,7 +63,7 @@ def cmd_status(a) -> int:
     fss = status.filesystems()
     devs = status.block_devices()
     arrays = status.raid_arrays()
-    warns = status.warnings(fss, arrays=arrays)
+    warns = status.warnings(fss, arrays=arrays) + watch.current_warnings(fss)
     rc = 1 if any(w[0] == "crit" for w in warns) else 0
     if a.json:
         dump({"filesystems": fss, "devices": devs, "raid": arrays, "warnings": warns})
@@ -253,6 +253,38 @@ def cmd_reflect(a) -> int:
     return 0
 
 
+def cmd_watch(a) -> int:
+    if a.record:
+        if common.DEMO:
+            print(_("watch_demo_record"))
+            return 0
+        path = watch.history_path(for_write=True)
+        sample = watch.record(path=path)
+        fc = watch.forecast(watch.history(path))
+        print(_("watch_recorded", n=len(sample["fs"]), path=path))
+        for lvl, msg in watch.warnings(fc):
+            print(("✖ " if lvl == "crit" else "⚠ ") + msg, file=sys.stderr)
+        return 0
+    samples = watch.history()
+    fc = watch.forecast(samples)
+    soon = [r for r in fc if r["days"] is not None and r["days"] <= a.days]
+    if a.json:
+        dump({"history": str(watch.history_path()), "samples": len(samples), "forecast": fc})
+        return 1 if soon else 0
+    print(c(_("watch_title", days=watch.WINDOW_DAYS), "bold") + "  " +
+          c(_("watch_samples", n=len(samples), path=watch.history_path()), "dim"))
+    if not samples:
+        print("  " + c(_("watch_empty"), "yellow"))
+        print("  " + c("$ sudo systemctl enable --now partition-therapist-watch.timer", "cyan"))
+        print("  " + c(_("watch_empty_cron"), "dim"))
+        return 0
+    colors = {"filling": "yellow", "steady": "green", "shrinking": "green", "unknown": "dim"}
+    for r in fc:
+        col = "red" if r in soon else colors[r["trend"]]
+        print(f"  {r['target']:<22} {r['use_pct']:>5.1f}%  {c(watch.describe(r), col)}")
+    return 1 if soon else 0
+
+
 def cmd_tui(_a) -> int:
     from .tui import main as tui_main
     return tui_main()
@@ -299,6 +331,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     s = add("reflect", "h_reflect", cmd_reflect)
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("watch", "h_watch", cmd_watch)
+    s.add_argument("--record", action="store_true", help=_("h_record"))
+    s.add_argument("--days", type=int, default=14, metavar="N", help=_("h_watch_days"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     add("tui", "h_tui", cmd_tui)

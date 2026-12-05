@@ -7,7 +7,7 @@ import os
 import threading
 import time
 
-from . import clean, common, grow, health, i18n, reflect, status, usage
+from . import clean, common, grow, health, i18n, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -44,7 +44,7 @@ class App:
         fss = status.filesystems()
         arrays = status.raid_arrays()
         return {"fs": fss, "devs": status.block_devices(), "raid": arrays,
-                "warns": status.warnings(fss, arrays=arrays)}
+                "warns": status.warnings(fss, arrays=arrays) + watch.current_warnings(fss)}
 
     def _load_usage(self):
         t = self.tabs[1]

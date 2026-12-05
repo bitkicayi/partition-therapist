@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from partition_therapist import __version__
@@ -38,6 +39,19 @@ class DebTest(unittest.TestCase):
         dirs = [mode for mode, _o in rows.values() if mode.startswith("d")]
         self.assertTrue(dirs and all(d == "drwxr-xr-x" for d in dirs), dirs)
         self.assertFalse([p for p in rows if "__pycache__" in p or p.endswith(".pyc")])
+
+    def test_timer_ships_disabled_and_points_at_usr_bin(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["dpkg-deb", "-R", self.deb, d], check=True)
+            unit = os.path.join(d, "usr/lib/systemd/system/partition-therapist-watch.service")
+            with open(unit) as f:
+                self.assertIn("ExecStart=/usr/bin/partition-therapist --lang en watch --record", f.read())
+            self.assertTrue(os.path.exists(os.path.join(d, "usr/lib/systemd/system/partition-therapist-watch.timer")))
+            for script in ("postinst", "prerm", "postrm"):
+                path = os.path.join(d, "DEBIAN", script)
+                self.assertTrue(os.access(path, os.X_OK), script)
+            with open(os.path.join(d, "DEBIAN/postinst")) as f:
+                self.assertNotIn("enable", f.read().split("set -e", 1)[1])   # only a comment may say enable
 
 
 if __name__ == "__main__":

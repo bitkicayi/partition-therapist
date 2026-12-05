@@ -1,0 +1,7 @@
+#!/bin/sh
+# the diary and the grow backups in /var/lib/partition-therapist are yours: they stay,
+# even on purge. delete them yourself if you're done with them.
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi

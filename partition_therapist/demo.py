@@ -7,7 +7,9 @@ fake state, so screenshots and recordings show the whole story.
 """
 from __future__ import annotations
 
-from . import clean, common, grow, health, reflect, status, usage
+import time
+
+from . import clean, common, grow, health, reflect, status, usage, watch
 from .clean import Target
 from .grow import Proposal
 from .reflect import Note
@@ -73,6 +75,21 @@ def filesystems() -> list[dict]:
         fs("/dev/nvme0n1p1", "/boot/efi", "vfat", 1 * G, 6 * M, 0, 0),
         fs("/dev/sda1", "/srv/backup", "ext4", srv_size, int(1.07 * T), 98_000_000, 97_100_000),
     ]
+
+
+def history() -> list[dict]:
+    """A month of diary: / gains about 1.1G a day (docker logs, probably), the rest sits still."""
+    now = int(time.time())
+    out = []
+    for k in range(30, 0, -1):
+        wobble = (k * 7919) % 97 * M          # real disks don't move in straight lines
+        out.append({"t": now - k * 86400 + 3600, "fs": {
+            "/": [int(91.2 * G - 1.1 * G * (k - 1)) + wobble, 98 * G],
+            "/boot": [int(0.62 * G), 2 * G],
+            "/boot/efi": [6 * M, 1 * G],
+            "/srv/backup": [int(1.07 * T) - wobble, int(1.5 * T)],
+        }})
+    return out
 
 
 def block_devices() -> list[dict]:
@@ -224,6 +241,7 @@ def install() -> None:
     status.filesystems = filesystems
     status.block_devices = block_devices
     status.raid_arrays = lambda path=None: []   # the demo server keeps it simple: no raid
+    watch.history = lambda path=None: history()
     usage.scan = scan
     health.check_all = check_all
     clean.targets = targets
