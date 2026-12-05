@@ -1,0 +1,16 @@
+Package: partition-therapist
+Version: @VERSION@
+Architecture: all
+Maintainer: bitkicayi <107811998+bitkicayi@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: python3 (>= 3.10), util-linux, fdisk | util-linux (<< 2.29.2-3~)
+Recommends: smartmontools, cloud-guest-utils
+Suggests: lvm2, mdadm, xfsprogs
+Section: admin
+Priority: optional
+Homepage: https://github.com/bitkicayi/partition-therapist
+Description: disk therapy for ubuntu and debian servers
+ It listens (status, usage, health), helps the disk let go (clean),
+ takes notes on what it isn't ready to let go of yet (reflect), and finds
+ the part of itself it never knew it had (grow). A cli and a curses tui,
+ in english and turkish. Read-only until asked; it never shrinks anything.

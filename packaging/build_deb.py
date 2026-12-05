@@ -1,0 +1,72 @@
+"""Builds dist/partition-therapist_<version>_all.deb with dpkg-deb. Run from the repo root: make deb"""
+import glob
+import gzip
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIB = "usr/lib/partition-therapist"
+
+# no bytecode is written at runtime, so removing the package leaves nothing behind
+WRAPPER = """#!/bin/sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="/usr/lib/partition-therapist${PYTHONPATH:+:$PYTHONPATH}" \\
+    exec python3 -m partition_therapist "$@"
+"""
+
+
+def put(tree, rel, data, mode=0o644):
+    path = os.path.join(tree, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb" if isinstance(data, bytes) else "w") as f:
+        f.write(data)
+    os.chmod(path, mode)
+
+
+def tree_size_kib(tree):
+    total = 0
+    for d, _dirs, files in os.walk(tree):
+        if os.path.relpath(d, tree).split(os.sep)[0] == "DEBIAN":
+            continue
+        total += sum(os.lstat(os.path.join(d, f)).st_size for f in files)
+    return (total + 1023) // 1024
+
+
+def main(version):
+    os.umask(0o022)   # 755 directories in the package, whatever the builder's umask
+    os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
+    out = os.path.join(ROOT, "dist", f"partition-therapist_{version}_all.deb")
+    with tempfile.TemporaryDirectory() as tree:
+        os.chmod(tree, 0o755)
+        for src in sorted(glob.glob(os.path.join(ROOT, "partition_therapist", "*.py"))):
+            with open(src) as f:
+                put(tree, f"{LIB}/partition_therapist/{os.path.basename(src)}", f.read())
+        put(tree, "usr/bin/partition-therapist", WRAPPER, 0o755)
+        os.symlink("partition-therapist", os.path.join(tree, "usr/bin/therapist"))
+        with open(os.path.join(ROOT, "LICENSE")) as f:
+            put(tree, "usr/share/doc/partition-therapist/copyright", f.read())
+        with open(os.path.join(ROOT, "CHANGELOG.md"), "rb") as f:
+            put(tree, "usr/share/doc/partition-therapist/changelog.gz", gzip.compress(f.read(), 9, mtime=0))
+        for extra in sorted(glob.glob(os.path.join(ROOT, "packaging", "systemd", "*"))):
+            with open(extra) as f:
+                put(tree, f"usr/lib/systemd/system/{os.path.basename(extra)}", f.read())
+        with open(os.path.join(ROOT, "packaging", "control")) as f:
+            control = f.read().replace("@VERSION@", version).replace("@SIZE@", str(tree_size_kib(tree)))
+        put(tree, "DEBIAN/control", control)
+        for script in ("postinst", "prerm", "postrm"):
+            src = os.path.join(ROOT, "packaging", script)
+            if os.path.exists(src):
+                with open(src) as f:
+                    put(tree, f"DEBIAN/{script}", f.read(), 0o755)
+        subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", tree, out], check=True)
+    print(out)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or not sys.argv[1]:
+        sys.exit("usage: build_deb.py VERSION")
+    if not shutil.which("dpkg-deb"):
+        sys.exit("dpkg-deb is missing (it comes with dpkg, so: not on debian/ubuntu?)")
+    main(sys.argv[1])

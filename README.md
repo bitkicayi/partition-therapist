@@ -12,21 +12,33 @@ made this for myself. use it if you want ([mit](LICENSE)). the therapist is not 
 
 ## book a session (ubuntu 22.04, 24.04 or debian 12)
 
+the short way, a `.deb` from the latest release:
+
+```bash
+wget https://github.com/bitkicayi/partition-therapist/releases/latest/download/partition-therapist_latest_all.deb
+sudo apt install ./partition-therapist_latest_all.deb
+```
+
+apt pulls in what it needs and recommends `smartmontools` and `cloud-guest-utils`. a newer one installs over the old one the same way; `sudo apt purge partition-therapist` ends the relationship and leaves nothing behind.
+
+the long way, from the repo:
+
 ```bash
 git clone https://github.com/bitkicayi/partition-therapist.git
 cd partition-therapist
-sudo make install
+sudo make install          # follow-up sessions: git pull && sudo make install
 ```
 
-that's it. it's python (3.10 or newer) and the standard library, which all three already have. debian has no snap, so the snap targets politely sit this one out.
-it installs to `/usr/local` on purpose: the therapist does its real work as root, and `sudo` doesn't look in `~/.local/bin`.
-you get `partition-therapist` and its short name, `therapist`. `sudo make uninstall` ends the relationship cleanly.
+that one installs to `/usr/local` on purpose: the therapist does its real work as root, and `sudo` doesn't look in `~/.local/bin`. `sudo make uninstall` undoes it. `make deb` builds the package yourself.
 
-follow-up sessions don't update themselves. `therapist --version` tells you which one you're seeing; to catch up:
+just for you, no root at all (`reflect`, `usage`, your own `dev-caches`):
 
 ```bash
-cd partition-therapist && git pull && sudo make install
+pipx install git+https://github.com/bitkicayi/partition-therapist.git
 ```
+
+either way it's python (3.10 or newer) and the standard library, which all three already have. debian has no snap, so the snap targets politely sit this one out.
+you get `partition-therapist` and its short name, `therapist`. follow-up sessions don't update themselves; `therapist --version` tells you which one you're seeing.
 
 two optional friends, only for the parts that need them:
 
@@ -186,7 +198,7 @@ command names, target ids and json keys stay english in both, so scripts don't h
 
 **`grow` says `growpart` is missing.** `sudo apt install cloud-guest-utils`. it's the one tool that grows a partition while it's mounted.
 
-**a command from this readme doesn't exist.** you're seeing an older therapist. `therapist --version`, then `git pull && sudo make install`.
+**a command from this readme doesn't exist.** you're seeing an older therapist. `therapist --version`, then the latest `.deb` over it, or `git pull && sudo make install`.
 
 **`usage` says some entries could not be read.** permission denied. `sudo therapist usage /` sees everything.
 

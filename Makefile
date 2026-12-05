@@ -3,7 +3,7 @@ LIB := $(DESTDIR)$(PREFIX)/lib/partition-therapist
 BIN := $(DESTDIR)$(PREFIX)/bin
 MODULES := $(notdir $(wildcard partition_therapist/*.py))
 
-.PHONY: install uninstall test lint demo screens
+.PHONY: install uninstall test lint demo screens deb
 
 # system-wide on purpose: sudo does not look in ~/.local/bin, and the therapist works as root.
 install:
@@ -25,7 +25,7 @@ test:
 	python3 -m unittest discover -s tests -t . -v
 
 lint:
-	python3 -m pyflakes partition_therapist tests
+	python3 -m pyflakes partition_therapist tests packaging docs/crop.py
 
 # needs vhs (https://github.com/charmbracelet/vhs). the patient is fake, the gif is real.
 demo:
@@ -34,3 +34,10 @@ demo:
 screens:
 	vhs docs/screens.tape
 	python3 docs/crop.py docs/status.png docs/clean.png docs/grow.png docs/reflect.png
+
+# a .deb for people who'd rather not clone anything. stdlib python, so "all" architectures.
+# builds in a fresh temporary tree each time; nothing outside build/ and dist/ is touched.
+VERSION := $(shell sed -n 's/^__version__ = "\(.*\)"/\1/p' partition_therapist/__init__.py)
+
+deb:
+	python3 packaging/build_deb.py $(VERSION)

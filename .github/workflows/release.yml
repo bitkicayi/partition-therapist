@@ -1,0 +1,46 @@
+name: release
+
+# a pushed tag (v1.2.3) becomes a release with the .deb attached, and the notes from CHANGELOG.md.
+# the title comes from the tag's own message: `git tag -a v0.4.0 -m "group therapy"` → "0.4.0: group therapy".
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: the code and the tag agree on the version
+        run: |
+          code="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' partition_therapist/__init__.py)"
+          test "$code" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, code says $code"; exit 1; }
+      - name: test before shipping
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pyflakes
+          make lint test
+      - name: build
+        run: |
+          make deb
+          cp dist/partition-therapist_*_all.deb dist/partition-therapist_latest_all.deb
+      - name: notes and title
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v h="## $v" '$0==h{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no '## $v' section"; exit 1; }
+          printf '\nalready in an older session? `sudo apt install ./partition-therapist_latest_all.deb` over it, or `git pull && sudo make install`.\n' >> notes.md
+          subject="$(git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents:subject)')"
+          echo "TITLE=$v${subject:+: $subject}" >> "$GITHUB_ENV"
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "$TITLE" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber

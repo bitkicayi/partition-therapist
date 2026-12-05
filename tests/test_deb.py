@@ -1,0 +1,44 @@
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+from partition_therapist import __version__
+from tests.helpers import ROOT
+
+
+@unittest.skipUnless(shutil.which("dpkg-deb"), "dpkg-deb is not here")
+class DebTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run([sys.executable, "packaging/build_deb.py", __version__], cwd=ROOT, check=True,
+                       capture_output=True)
+        cls.deb = os.path.join(ROOT, "dist", f"partition-therapist_{__version__}_all.deb")
+
+    def field(self, name):
+        return subprocess.run(["dpkg-deb", "-f", self.deb, name], capture_output=True, text=True).stdout.strip()
+
+    def test_control(self):
+        self.assertEqual(self.field("Package"), "partition-therapist")
+        self.assertEqual(self.field("Version"), __version__)
+        self.assertEqual(self.field("Architecture"), "all")
+        self.assertIn("python3 (>= 3.10)", self.field("Depends"))
+        self.assertGreater(int(self.field("Installed-Size")), 50)
+
+    def test_contents_and_modes(self):
+        listing = subprocess.run(["dpkg-deb", "-c", self.deb], capture_output=True, text=True).stdout
+        rows = {ln.split()[5].lstrip("."): (ln.split()[0], ln.split()[1]) for ln in listing.splitlines()}
+        modules = {f for f in os.listdir(os.path.join(ROOT, "partition_therapist")) if f.endswith(".py")}
+        for m in modules:
+            self.assertEqual(rows[f"/usr/lib/partition-therapist/partition_therapist/{m}"], ("-rw-r--r--", "root/root"))
+        self.assertEqual(rows["/usr/bin/partition-therapist"][0], "-rwxr-xr-x")
+        self.assertTrue(rows["/usr/bin/therapist"][0].startswith("l"))
+        self.assertIn("/usr/share/doc/partition-therapist/copyright", rows)
+        dirs = [mode for mode, _o in rows.values() if mode.startswith("d")]
+        self.assertTrue(dirs and all(d == "drwxr-xr-x" for d in dirs), dirs)
+        self.assertFalse([p for p in rows if "__pycache__" in p or p.endswith(".pyc")])
+
+
+if __name__ == "__main__":
+    unittest.main()

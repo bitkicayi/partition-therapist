@@ -28,6 +28,14 @@ jobs:
           therapist --version
           sudo make uninstall
           test ! -e /usr/local/bin/partition-therapist
+      - name: the .deb, installed and purged
+        run: |
+          make deb
+          sudo apt-get install -y ./dist/partition-therapist_*_all.deb
+          therapist --version
+          partition-therapist --demo --lang tr status || test $? -eq 1
+          sudo apt-get purge -y partition-therapist
+          test ! -e /usr/bin/therapist && test ! -e /usr/lib/partition-therapist
 
   # no debian runners on github; a container is close enough for lint, tests and install.
   # the real thing (lvm, raid, nvme, a mounted grow) ran in a debian 12 vm.
@@ -51,3 +59,10 @@ jobs:
           therapist --version
           make uninstall
           test ! -e /usr/local/bin/partition-therapist
+      - name: the .deb, installed and purged
+        run: |
+          make deb
+          apt-get install -y ./dist/partition-therapist_*_all.deb
+          therapist --version
+          apt-get purge -y partition-therapist
+          test ! -e /usr/bin/therapist && test ! -e /usr/lib/partition-therapist
