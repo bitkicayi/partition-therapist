@@ -6,6 +6,9 @@ from .i18n import _
 from .status import block_devices
 
 # ATA attributes whose raw value going up means the disk is starting to die
+# virtio and xen disks: a vm's disk has no smart of its own
+VIRTUAL_PREFIXES = ("vd", "xvd")
+
 CRITICAL_ATTRS = {
     5: "Reallocated_Sector_Ct",
     187: "Reported_Uncorrect",
@@ -23,12 +26,15 @@ def check(disk: dict) -> dict:
         "device": disk["path"],
         "model": (disk.get("model") or "").strip(),
         "size": disk.get("size"),
-        "status": "unknown",   # ok | warn | fail | unknown
+        "status": "unknown",   # ok | warn | fail | unknown | virtual
         "temp_c": None,
         "power_on_hours": None,
         "issues": [],
         "details": {},
     }
+    if (disk.get("name") or "").startswith(VIRTUAL_PREFIXES):
+        res["status"] = "virtual"
+        return res
     if not have("smartctl"):
         res["issues"].append(_("no_smartctl"))
         return res

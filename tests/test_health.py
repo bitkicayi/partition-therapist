@@ -52,5 +52,13 @@ class HealthTest(unittest.TestCase):
         self.assertIn("root", r["issues"][0])
 
 
+    def test_virtio_disk_is_virtual_not_unknown(self):
+        with mock.patch.object(health, "run_json") as rj:
+            r = health.check({"name": "vda", "path": "/dev/vda", "model": "", "size": 1})
+        rj.assert_not_called()
+        self.assertEqual(r["status"], "virtual")
+        self.assertEqual(r["issues"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

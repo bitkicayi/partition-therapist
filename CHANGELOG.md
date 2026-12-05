@@ -2,6 +2,11 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## 0.4.0 (unreleased)
+
+- debian 12 joins too. ci runs it in a container; lint, tests, every command and a mounted `grow` also ran in a debian 12 vm. no snap there, so the snap targets just say so.
+- `health` no longer calls a vm's virtio or xen disk "unknown" with an error attached. it says "virtual": there is no smart in there, and the host's disks are the host's problem.
+
 ## 0.3.0
 
 - `grow` writes down how things were before it changes them: `sfdisk --dump` of the disk and `vgcfgbackup` of the volume group, into a dated, root-only folder under `/var/lib/partition-therapist/backups/`. if the backup fails, nothing grows. the readme says how to put them back.

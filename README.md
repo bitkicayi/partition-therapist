@@ -4,13 +4,13 @@ my server was 93% full and couldn't tell me why.
 
 it had been holding on to things. old snap revisions it would never go back to. three kernels from a previous life. 3.6 gb of journal entries it kept rereading. and, the whole time, ubuntu had only ever given it half of its own disk.
 
-so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), takes notes on what it isn't ready to let go of yet (`reflect`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04 and 24.04. no dependencies, no gui, no judgement.
+so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), takes notes on what it isn't ready to let go of yet (`reflect`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04 and 24.04, and on debian 12. no dependencies, no gui, no judgement.
 
 ![a terminal session: the demo server goes from 93% full to 76% after cleanup, then to 16% after growing into the unused half of its disk](docs/demo.gif)
 
 made this for myself. use it if you want ([mit](LICENSE)). the therapist is not licensed. the code is.
 
-## book a session (ubuntu 22.04 or 24.04)
+## book a session (ubuntu 22.04, 24.04 or debian 12)
 
 ```bash
 git clone https://github.com/bitkicayi/partition-therapist.git
@@ -18,7 +18,7 @@ cd partition-therapist
 sudo make install
 ```
 
-that's it. it's python (3.10 or newer) and the standard library, which both releases already have.
+that's it. it's python (3.10 or newer) and the standard library, which all three already have. debian has no snap, so the snap targets politely sit this one out.
 it installs to `/usr/local` on purpose: the therapist does its real work as root, and `sudo` doesn't look in `~/.local/bin`.
 you get `partition-therapist` and its short name, `therapist`. `sudo make uninstall` ends the relationship cleanly.
 
@@ -174,6 +174,8 @@ command names, target ids and json keys stay english in both, so scripts don't h
 
 **`health` says "unknown".** it needs root and `smartmontools`. some usb enclosures refuse to forward smart at all; that's between them and their firmware.
 
+**`health` says "virtual".** you're in a vm (virtio or xen disks). there is no smart in there; the disks belong to the host, and so do their problems.
+
 **`grow` found nothing, but i know there's space.** run it with `sudo`: lvm can't be read without root. gaps under 1 gib are ignored on purpose.
 
 **`grow` says `growpart` is missing.** `sudo apt install cloud-guest-utils`. it's the one tool that grows a partition while it's mounted.
@@ -206,7 +208,8 @@ make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)
 ```
 
-ci does `lint`, `test` and a real install/uninstall on ubuntu 22.04 and 24.04.
+ci does `lint`, `test` and a real install/uninstall on ubuntu 22.04, 24.04 and debian 12 (in a container).
 before 0.1.0, every `--apply` path also ran for real, as root, in a throwaway 22.04 vm: a cloud-resized ext4 partition, a half-used volume group, and a partition-backed pv. all grown while mounted, checksums intact.
 before 0.3.0 the same again on 24.04, plus the backups: written, root-only, readable by `sfdisk` and `vgcfgrestore`, and a failed backup stopped the grow before it started. 24.04's newer `lsblk` also caught a bug the tests had missed, which is what vms are for.
+before 0.4.0, debian 12 got its own vm: every command, and a mounted `grow` with its backup.
 history lives in [CHANGELOG.md](CHANGELOG.md).

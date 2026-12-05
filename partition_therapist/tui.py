@@ -152,7 +152,8 @@ class App:
 
         elif self.tab == 2:
             names = {"ok": (_("st_ok"), GREEN), "warn": (_("st_warn"), YELLOW),
-                     "fail": (_("st_fail"), RED), "unknown": (_("st_unknown"), 0)}
+                     "fail": (_("st_fail"), RED), "unknown": (_("st_unknown"), 0),
+                     "virtual": (_("st_virtual"), 0)}
             for r in d:
                 label, col = names[r["status"]]
                 L.append(([(f"{r['device']}  ", B), (f"{r['model']}  {human(r['size'])}   ", 0),

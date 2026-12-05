@@ -130,7 +130,7 @@ def cmd_health(a) -> int:
     if a.json:
         dump(res)
         return worst
-    colors = {"ok": "green", "warn": "yellow", "fail": "red", "unknown": "dim"}
+    colors = {"ok": "green", "warn": "yellow", "fail": "red", "unknown": "dim", "virtual": "dim"}
     for r in res:
         print(f"{c(r['device'], 'bold')}  {r['model']}  {human(r['size'])}   "
               f"{c(_('st_' + r['status']), colors[r['status']])}")

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "partition-therapist"
 version = "0.3.0"
-description = "disk management for ubuntu 22.04 and 24.04 servers (cli + tui). it listens. it cleans. it never judges."
+description = "disk management for ubuntu 22.04/24.04 and debian 12 servers (cli + tui). it listens. it cleans. it never judges."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
