@@ -217,6 +217,7 @@ def install() -> None:
     common.execute = _execute
     status.filesystems = filesystems
     status.block_devices = block_devices
+    status.raid_arrays = lambda path=None: []   # the demo server keeps it simple: no raid
     usage.scan = scan
     health.check_all = check_all
     clean.targets = targets

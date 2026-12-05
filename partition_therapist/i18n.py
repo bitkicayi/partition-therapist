@@ -88,6 +88,18 @@ MSG: dict[str, tuple[str, str]] = {
     "warn_title": ("WARNINGS", "UYARILAR"),
     "warn_use": ("{target}: {pct}% full", "{target}: doluluk %{pct}"),
     "warn_inode": ("{target}: {pct}% of inodes used", "{target}: inode kullanımı %{pct}"),
+    "warn_raid_degraded": ("{md} ({level}) is degraded: {up} of {total} disks [{map}]",
+                           "{md} ({level}) eksik çalışıyor: {total} diskten {up} tanesi [{map}]"),
+    "warn_raid_failed": (", failed: {devs}", ", arızalı: {devs}"),
+    "warn_raid_sync_tail": (", {action} {pct}%", ", {action} %{pct}"),
+    "warn_raid_sync": ("{md} ({level}) is busy: {action} {pct}%. let it finish before you add to its worries",
+                       "{md} ({level}) meşgul: {action} %{pct}. derdine dert eklemeden önce bitmesini bekle"),
+    "warn_raid_inactive": ("{md} is inactive: assembled but not running", "{md} etkin değil: toplanmış ama çalışmıyor"),
+    "raid_title": ("RAID (mdadm)", "RAID (mdadm)"),
+    "raid_ok": ("✔ in sync", "✔ senkron"),
+    "raid_degraded": ("✖ degraded", "✖ eksik"),
+    "raid_syncing": ("⟳ {action} {pct}%", "⟳ {action} %{pct}"),
+    "raid_inactive": ("✖ inactive", "✖ etkin değil"),
     "no_warnings": ("no complaints. the disk is at peace.", "şikâyet yok. disk huzurlu."),
 
     # ---- usage
@@ -116,7 +128,12 @@ MSG: dict[str, tuple[str, str]] = {
     "smart_failed": ("smart overall health self-assessment FAILED", "SMART genel sağlık testi BAŞARISIZ"),
     "nvme_critical": ("nvme critical warning flag: {v}", "NVMe kritik uyarı bayrağı: {v}"),
     "nvme_media": ("nvme media errors: {v}", "NVMe medya hatası: {v}"),
-    "wear_high": ("{p}% of rated life used", "ömrün %{p} kadarı kullanıldı"),
+    "wear_high": ("{p}% of rated life used: start shopping, calmly", "ömrün %{p} kadarı kullanıldı: sakince alışverişe başla"),
+    "wear_over": ("{p}% of rated life used: living on borrowed time. back it up",
+                  "ömrün %{p} kadarı kullanıldı: artık ödünç zamanda. yedeğini al"),
+    "nvme_spare": ("spare blocks at {v}%, at or below the {t}% the maker calls the end",
+                   "yedek bloklar %{v}, üreticinin son dediği %{t} sınırında ya da altında"),
+    "h_written": ("{size} written", "{size} yazıldı"),
     "temp_high": ("running hot: {t}°C", "sıcaklık yüksek: {t}°C"),
 
     # ---- clean

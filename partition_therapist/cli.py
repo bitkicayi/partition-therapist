@@ -62,10 +62,11 @@ def need_root(what: str) -> bool:
 def cmd_status(a) -> int:
     fss = status.filesystems()
     devs = status.block_devices()
-    warns = status.warnings(fss)
+    arrays = status.raid_arrays()
+    warns = status.warnings(fss, arrays=arrays)
     rc = 1 if any(w[0] == "crit" for w in warns) else 0
     if a.json:
-        dump({"filesystems": fss, "devices": devs, "warnings": warns})
+        dump({"filesystems": fss, "devices": devs, "raid": arrays, "warnings": warns})
         return rc
 
     print(c(_("fs_title"), "bold"))
@@ -87,6 +88,12 @@ def cmd_status(a) -> int:
         mps = ", ".join(status.mountpoints(d))
         print(f"  {name:<30} {d['type']:<5} {human(d['size']):>7} {d.get('fstype') or '':<12} "
               f"{c(f'{mps:<14}', 'cyan')} {c(extra.strip(), 'dim')}")
+
+    if arrays:
+        print(c("\n" + _("raid_title"), "bold"))
+        rc_col = {"ok": "green", "syncing": "yellow", "degraded": "red", "inactive": "red"}
+        for ar in arrays:
+            print(f"  {status.raid_row(ar):<48} {c(status.raid_label(ar), rc_col[status.raid_health(ar)])}")
 
     print(c("\n" + _("warn_title"), "bold"))
     if not warns:
@@ -141,6 +148,8 @@ def cmd_health(a) -> int:
             bits.append(_("h_hours", h=i18n.num(r['power_on_hours'])))
         if r["details"].get("percentage_used") is not None:
             bits.append(_("h_wear", p=r["details"]["percentage_used"]))
+        if r["details"].get("written"):
+            bits.append(_("h_written", size=human(r["details"]["written"])))
         if bits:
             print("   " + c(" · ".join(bits), "dim"))
         for i in r["issues"]:

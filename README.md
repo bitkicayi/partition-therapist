@@ -62,13 +62,15 @@ anything that changes the disk drops out of the tui, runs where you can see it, 
 ## sessions, one at a time
 
 ```bash
-# how is everyone feeling. exits 1 if something is critical, for your cron jobs
+# how is everyone feeling. exits 1 if something is critical, for your cron jobs.
+# software raid (mdadm) gets its own section: in sync, rebuilding, or missing a disk
 therapist status
 
 # where did it all go
 therapist usage /var
 
-# the hard conversations (needs root and smartmontools)
+# the hard conversations (needs root and smartmontools).
+# nvme drives also confess their wear, their spare blocks and how much they've been written to
 sudo therapist health
 
 # what it could let go of. this only looks.
@@ -211,5 +213,5 @@ make screens   # retakes the screenshots (needs vhs)
 ci does `lint`, `test` and a real install/uninstall on ubuntu 22.04, 24.04 and debian 12 (in a container).
 before 0.1.0, every `--apply` path also ran for real, as root, in a throwaway 22.04 vm: a cloud-resized ext4 partition, a half-used volume group, and a partition-backed pv. all grown while mounted, checksums intact.
 before 0.3.0 the same again on 24.04, plus the backups: written, root-only, readable by `sfdisk` and `vgcfgrestore`, and a failed backup stopped the grow before it started. 24.04's newer `lsblk` also caught a bug the tests had missed, which is what vms are for.
-before 0.4.0, debian 12 got its own vm: every command, and a mounted `grow` with its backup.
+before 0.4.0, debian 12 got its own vm: every command, a mounted `grow` with its backup, an emulated nvme drive, and a raid1 that lost a disk on purpose and rebuilt itself.
 history lives in [CHANGELOG.md](CHANGELOG.md).

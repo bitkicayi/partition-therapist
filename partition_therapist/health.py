@@ -72,6 +72,9 @@ def check(disk: dict) -> dict:
             "media_errors": nv.get("media_errors"),
             "critical_warning": nv.get("critical_warning"),
             "available_spare": nv.get("available_spare"),
+            "available_spare_threshold": nv.get("available_spare_threshold"),
+            # one nvme data unit is 1000 * 512 bytes
+            "written": nv["data_units_written"] * 512_000 if nv.get("data_units_written") is not None else None,
         })
         if nv.get("critical_warning"):
             res["issues"].append(_("nvme_critical", v=nv["critical_warning"]))
@@ -79,8 +82,16 @@ def check(disk: dict) -> dict:
         if nv.get("media_errors"):
             res["issues"].append(_("nvme_media", v=nv["media_errors"]))
             status = "fail" if status == "fail" else "warn"
-        if (nv.get("percentage_used") or 0) >= 90:
-            res["issues"].append(_("wear_high", p=nv["percentage_used"]))
+        spare, floor = nv.get("available_spare"), nv.get("available_spare_threshold")
+        if spare is not None and floor and spare <= floor and not nv.get("critical_warning"):
+            res["issues"].append(_("nvme_spare", v=spare, t=floor))
+            status = "fail"
+        used = nv.get("percentage_used") or 0
+        if used >= 100:
+            res["issues"].append(_("wear_over", p=used))
+            status = "fail" if status == "fail" else "warn"
+        elif used >= 80:
+            res["issues"].append(_("wear_high", p=used))
             status = "fail" if status == "fail" else "warn"
 
     if res["temp_c"] and res["temp_c"] >= 60 and status == "ok":

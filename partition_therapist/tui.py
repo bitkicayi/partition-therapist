@@ -42,7 +42,9 @@ class App:
     # ------------------------------------------------------------ data
     def _load_status(self):
         fss = status.filesystems()
-        return {"fs": fss, "devs": status.block_devices(), "warns": status.warnings(fss)}
+        arrays = status.raid_arrays()
+        return {"fs": fss, "devs": status.block_devices(), "raid": arrays,
+                "warns": status.warnings(fss, arrays=arrays)}
 
     def _load_usage(self):
         t = self.tabs[1]
@@ -114,6 +116,13 @@ class App:
                 for lvl, m in d["warns"]:
                     L.append(([(("✖ " if lvl == "crit" else "⚠ ") + m,
                                 curses.color_pair(RED if lvl == "crit" else YELLOW))], None))
+            if d.get("raid"):
+                L.append(([], None))
+                L.append(([(_("raid_title"), B)], None))
+                rc_col = {"ok": GREEN, "syncing": YELLOW, "degraded": RED, "inactive": RED}
+                for ar in d["raid"]:
+                    L.append(([(f"{status.raid_row(ar):<48} ", 0),
+                               (status.raid_label(ar), curses.color_pair(rc_col[status.raid_health(ar)]) | B)], None))
             L.append(([], None))
             L.append(([(_("dev_title"), B)], None))
             for depth, dev in status.flatten(d["devs"]):
@@ -165,6 +174,8 @@ class App:
                     bits.append(_("h_hours", h=i18n.num(r['power_on_hours'])))
                 if r["details"].get("percentage_used") is not None:
                     bits.append(_("h_wear", p=r["details"]["percentage_used"]))
+                if r["details"].get("written"):
+                    bits.append(_("h_written", size=human(r["details"]["written"])))
                 if bits:
                     L.append(([("   " + " · ".join(bits), D)], None))
                 for i in r["issues"]:
