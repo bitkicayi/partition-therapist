@@ -203,8 +203,8 @@ def cmd_grow(a) -> int:
         return 0
     for i, p in enumerate(props, 1):
         print(f"{c(f'[{i}]', 'bold')} {c('+' + human(p.gain), 'green')}  {p.desc}")
-        for s in p.steps:
-            print("      " + c("$ " + shlex.join(s), "dim"))
+        for s in p.plan():
+            print("      " + c("$ " + common.show(s), "dim"))
         if p.missing:
             print("      " + c(_("grow_missing", pkgs=" ".join(p.missing)), "yellow"))
     if a.apply is None:
@@ -224,7 +224,7 @@ def cmd_grow(a) -> int:
         print(_("cancelled"))
         return 1
     common.log(f"GROW {p.kind} {p.target} gain={p.gain}")
-    return 0 if common.execute(p.steps) else 1
+    return 0 if common.execute(p.plan()) else 1
 
 
 def cmd_reflect(a) -> int:

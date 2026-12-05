@@ -4,7 +4,6 @@ from __future__ import annotations
 import curses
 import locale
 import os
-import shlex
 import threading
 import time
 
@@ -200,8 +199,8 @@ class App:
                     L.append(([], None))
                 L.append(([(f"[{i}] ", B), ("+" + human(p.gain) + "  ", curses.color_pair(GREEN) | B),
                            (p.desc, 0)], p))
-                for s in p.steps:
-                    L.append(([("      $ " + shlex.join(s), D)], None))
+                for s in p.plan():
+                    L.append(([("      $ " + common.show(s), D)], None))
                 if p.missing:
                     L.append(([("      " + _("grow_missing", pkgs=" ".join(p.missing)),
                                 curses.color_pair(YELLOW))], None))
@@ -367,13 +366,13 @@ class App:
         if not common.is_root():
             self.flash(_("tui_root", what=_("what_grow")))
             return
-        lines = [p.desc, "", _("commands")] + ["  $ " + shlex.join(s) for s in p.steps] + \
+        lines = [p.desc, "", _("commands")] + ["  $ " + common.show(s) for s in p.plan()] + \
                 ["", _("grow_warning", dev=p.target)]
         if not self.dialog(lines, require=p.target):
             self.flash(" " + _("cancelled"))
             return
         common.log(f"GROW {p.kind} {p.target} gain={p.gain}")
-        self.run_steps(_("what_grow"), p.steps)
+        self.run_steps(_("what_grow"), p.plan())
         self.reload_all()
 
     def reload_all(self):

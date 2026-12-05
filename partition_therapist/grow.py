@@ -1,7 +1,7 @@
 """Finds space nobody is using and proposes the steps to grow into it.
 
 Two cases:
-  1. free space in an LVM volume group (the 22.04 server installer gives ubuntu-lv
+  1. free space in an LVM volume group (the 22.04/24.04 server installer gives ubuntu-lv
      half the disk, at most 100 GB, and forgets the rest).
   2. unpartitioned space at the end of a disk (a cloud disk resized after install).
 Only GROWS. Never shrinks, never deletes.
@@ -9,9 +9,10 @@ Only GROWS. Never shrinks, never deletes.
 from __future__ import annotations
 
 import os
-from dataclasses import asdict, dataclass, field
+import time
+from dataclasses import dataclass, field, fields
 
-from .common import have, human, is_root, run_json
+from .common import Saved, have, human, is_root, run_json, show
 from .i18n import _
 from .status import filesystems
 
@@ -19,6 +20,7 @@ MIN_GAIN = 1024**3          # gaps under 1 GiB are not worth a session
 SECTOR = 512
 GPT_BACKUP = 34             # sectors reserved for the backup GPT header
 SYS_BLOCK = "/sys/block"    # tests point this at a fake tree
+BACKUP_ROOT = "/var/lib/partition-therapist/backups"
 
 
 @dataclass
@@ -29,9 +31,27 @@ class Proposal:
     desc: str
     steps: list[list[str]] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)  # apt packages needed first
+    backups: list[list[str]] = field(default_factory=list)  # run before steps; a failed backup stops it
+
+    def plan(self) -> list[list[str]]:
+        return self.backups + self.steps
 
     def to_dict(self):
-        return asdict(self)
+        d = {f.name: getattr(self, f.name) for f in fields(self)}
+        d["backups"] = [show(b) for b in self.backups]
+        return d
+
+
+def backup_steps(disk: str | None = None, vg: str | None = None, stamp: str | None = None) -> list[list[str]]:
+    """Saves the partition table and/or the lvm metadata before anything is grown.
+    Undo with `sfdisk /dev/DISK < DISK.sfdisk` or `vgcfgrestore -f VG.vg VG`."""
+    d = os.path.join(BACKUP_ROOT, stamp or time.strftime("%Y%m%d-%H%M%S"))
+    out = [["install", "-d", "-m", "700", d]]
+    if disk:
+        out.append(Saved(["sfdisk", "--dump", f"/dev/{disk}"], f"{d}/{disk}.sfdisk"))
+    if vg:
+        out.append(["vgcfgbackup", "-f", f"{d}/{vg}.vg", vg])
+    return out
 
 
 def _sys(path: str) -> int | None:
@@ -91,7 +111,7 @@ def lvm_proposals() -> list[Proposal]:
         vg_lv = f"{vg['vg_name']}/{os.path.basename(lv['lv_path'])}"
         out.append(Proposal("lvm-free", vg_lv, free,
                             _("grow_lvm", vg=vg["vg_name"], lv=lv["lv_path"], mnt=lv["mnt"]),
-                            [_lv_extend_step(lv)]))
+                            [_lv_extend_step(lv)], backups=backup_steps(vg=vg["vg_name"])))
     return out
 
 
@@ -122,13 +142,16 @@ def partition_proposals() -> list[Proposal]:
         if tail < MIN_GAIN:
             continue
         dev = f"/dev/{name}"
-        info = run_json(["lsblk", "-J", "-o", "FSTYPE,MOUNTPOINTS", dev]) or {}
+        info = run_json(["lsblk", "-J", "-d", "-o", "FSTYPE,MOUNTPOINTS", dev]) or {}
         bd = (info.get("blockdevices") or [{}])[0]
         fstype = bd.get("fstype")
         mnt = next((m for m in (bd.get("mountpoints") or []) if m), None)
 
         steps = [["growpart", f"/dev/{disk}", str(num)]]
         missing = [] if have("growpart") else ["cloud-guest-utils"]
+        if not have("sfdisk"):
+            missing.append("fdisk")
+        vg_name = None
         desc = _("grow_tail", size=human(tail), disk=f"/dev/{disk}", dev=dev)
         if fstype == "LVM2_member":
             steps.append(["pvresize", dev])
@@ -146,7 +169,8 @@ def partition_proposals() -> list[Proposal]:
                 desc += _("grow_fs_manual", fs=fstype)
             steps += fs_steps
             missing += fs_missing
-        out.append(Proposal("partition-tail", name, tail, desc, steps, missing))
+        out.append(Proposal("partition-tail", name, tail, desc, steps, missing,
+                            backup_steps(disk=disk, vg=vg_name)))
     return out
 
 

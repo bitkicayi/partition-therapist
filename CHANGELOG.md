@@ -2,6 +2,12 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## 0.3.0
+
+- `grow` writes down how things were before it changes them: `sfdisk --dump` of the disk and `vgcfgbackup` of the volume group, into a dated, root-only folder under `/var/lib/partition-therapist/backups/`. if the backup fails, nothing grows. the readme says how to put them back.
+- ubuntu 24.04 joins the waiting room. ci runs on 22.04 and 24.04, and every `grow` path ran for real in a throwaway 24.04 vm.
+- fixed: on 24.04, `grow` mistook an lvm pv for the ext4 filesystem inside it and proposed `resize2fs` instead of `pvresize`. newer `lsblk` lists a device's children first; it now asks with `-d`.
+
 ## 0.2.0
 
 - `reflect`: session notes on what it won't decide for you. big venvs and `node_modules` (and whether they can be rebuilt), app caches (and whether the app is still open), old downloads, the trash, spare kernels, flatpak apps missing their nvidia driver, platformio platforms nothing uses. it shows the command and never runs it. also the sixth tab of the tui.

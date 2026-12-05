@@ -44,8 +44,8 @@ def _(key: str, **kw) -> str:
 
 MSG: dict[str, tuple[str, str]] = {
     # ---- general
-    "app_desc": ("disk management for ubuntu 22.04 servers. it listens. it cleans. it never judges.",
-                 "ubuntu 22.04 sunucuları için disk yönetimi. dinler, temizler, yargılamaz."),
+    "app_desc": ("disk management for ubuntu 22.04 and 24.04 servers. it listens. it cleans. it never judges.",
+                 "ubuntu 22.04 ve 24.04 sunucuları için disk yönetimi. dinler, temizler, yargılamaz."),
     "needs_root": ("{what} needs root: sudo {cmd}", "{what} root yetkisi gerektirir: sudo {cmd}"),
     "not_a_dir": ("not a directory: {path}", "dizin değil: {path}"),
     "cmd_not_found": ("command not found: {cmd}", "komut bulunamadı: {cmd}"),

@@ -4,13 +4,13 @@ my server was 93% full and couldn't tell me why.
 
 it had been holding on to things. old snap revisions it would never go back to. three kernels from a previous life. 3.6 gb of journal entries it kept rereading. and, the whole time, ubuntu had only ever given it half of its own disk.
 
-so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), takes notes on what it isn't ready to let go of yet (`reflect`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04. no dependencies, no gui, no judgement.
+so i wrote it a therapist. it listens (`status`, `usage`, `health`), helps it let go (`clean`), takes notes on what it isn't ready to let go of yet (`reflect`), and finds the part of itself it never knew it had (`grow`). it runs in a terminal, over ssh, on ubuntu 22.04 and 24.04. no dependencies, no gui, no judgement.
 
 ![a terminal session: the demo server goes from 93% full to 76% after cleanup, then to 16% after growing into the unused half of its disk](docs/demo.gif)
 
 made this for myself. use it if you want ([mit](LICENSE)). the therapist is not licensed. the code is.
 
-## book a session (ubuntu 22.04)
+## book a session (ubuntu 22.04 or 24.04)
 
 ```bash
 git clone https://github.com/bitkicayi/partition-therapist.git
@@ -18,7 +18,7 @@ cd partition-therapist
 sudo make install
 ```
 
-that's it. it's python 3.10 and the standard library, which 22.04 already has.
+that's it. it's python (3.10 or newer) and the standard library, which both releases already have.
 it installs to `/usr/local` on purpose: the therapist does its real work as root, and `sudo` doesn't look in `~/.local/bin`.
 you get `partition-therapist` and its short name, `therapist`. `sudo make uninstall` ends the relationship cleanly.
 
@@ -133,7 +133,7 @@ some things take up a lot of space and still aren't the therapist's call. a venv
 
 ## the other half (`grow`)
 
-the ubuntu 22.04 server installer puts `/` on lvm and gives it half the disk, at most 100 gb. the rest sits in the volume group, unused, forever, unless someone tells it.
+the ubuntu server installer (22.04 and 24.04 alike) puts `/` on lvm and gives it half the disk, at most 100 gb. the rest sits in the volume group, unused, forever, unless someone tells it.
 `grow` tells it. it also finds space left at the end of a disk after you resized it in the cloud, and grows the last partition and its filesystem (ext4, xfs, btrfs, or an lvm pv underneath them).
 
 ![grow: 362 gb waiting in ubuntu-vg, 327 gb at the end of /dev/sda](docs/grow.png)
@@ -141,12 +141,22 @@ the ubuntu 22.04 server installer puts `/` on lvm and gives it half the disk, at
 it only grows. it never shrinks, moves or deletes a partition.
 before it touches anything you type the device name, not `y`: `sda1` for a partition, `ubuntu-vg/ubuntu-lv` for a logical volume (lv names repeat across volume groups; your consent shouldn't). the steps it runs are printed first, and they are the same ones you would type yourself (`growpart`, `pvresize`, `lvextend -r`, `resize2fs`).
 
+and before the first of them, it writes down how things were. the partition table goes to `sda.sfdisk`, the lvm metadata to `ubuntu-vg.vg`, both in a dated folder under `/var/lib/partition-therapist/backups/`, readable by root only. if the backup fails, nothing grows. you will probably never need them. if you do:
+
+```bash
+sfdisk /dev/sda < /var/lib/partition-therapist/backups/<date>/sda.sfdisk         # the partition table
+vgcfgrestore -f /var/lib/partition-therapist/backups/<date>/ubuntu-vg.vg ubuntu-vg  # the lvm metadata
+```
+
+these put the map back, not the filesystem. a filesystem that has already grown into the new space has to be restored from your real backups. the therapist keeps notes; it is not your backup.
+
 ## boundaries
 
 - read-only by default. root only when you ask for a change.
 - every change is shown before it runs and confirmed before it starts.
 - every command it runs goes into `/var/log/partition-therapist.log`, with its exit code.
 - one failed step stops the rest.
+- `grow` saves the partition table and lvm metadata before it starts.
 - it never touches docker volumes, never shrinks or deletes a partition, and never brings up your ex.
 
 ## it speaks turkish
@@ -196,6 +206,7 @@ make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)
 ```
 
-ci does `lint`, `test` and a real install/uninstall on ubuntu 22.04.
+ci does `lint`, `test` and a real install/uninstall on ubuntu 22.04 and 24.04.
 before 0.1.0, every `--apply` path also ran for real, as root, in a throwaway 22.04 vm: a cloud-resized ext4 partition, a half-used volume group, and a partition-backed pv. all grown while mounted, checksums intact.
+before 0.3.0 the same again on 24.04, plus the backups: written, root-only, readable by `sfdisk` and `vgcfgrestore`, and a failed backup stopped the grow before it started. 24.04's newer `lsblk` also caught a bug the tests had missed, which is what vms are for.
 history lives in [CHANGELOG.md](CHANGELOG.md).

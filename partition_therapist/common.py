@@ -100,18 +100,36 @@ def log(msg: str) -> None:
         pass
 
 
+class Saved(list):
+    """A command whose output is kept in a file. Shown (and logged) as `cmd > file`."""
+
+    def __init__(self, argv=(), to: str | None = None):
+        super().__init__(argv)
+        self.to = to
+
+
+def show(argv) -> str:
+    to = getattr(argv, "to", None)
+    return shlex.join(argv) + (f" > {shlex.quote(to)}" if to else "")
+
+
 def execute(steps: list[list[str]], stream=None) -> bool:
     """Runs modifying commands one by one, visibly, and logs them. Stops at the first failure."""
     stream = stream or sys.stdout
     for argv in steps:
-        line = shlex.join(argv)
+        line = show(argv)
         print(f"\n$ {line}", file=stream, flush=True)
         if DEMO:
             time.sleep(0.2)
             continue
         log(f"RUN {line}")
         try:
-            rc = subprocess.run(argv).returncode
+            to = getattr(argv, "to", None)
+            if to:
+                with open(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                    rc = subprocess.run(list(argv), stdout=f).returncode
+            else:
+                rc = subprocess.run(argv).returncode
         except FileNotFoundError:
             rc = 127
             print(_("cmd_not_found", cmd=argv[0]), file=stream)

@@ -67,6 +67,26 @@ class PartitionTailTest(unittest.TestCase):
         self.assertEqual(p.steps, [["growpart", "/dev/vda", "3"], ["pvresize", "/dev/vda3"],
                                    ["lvextend", "-r", "-l", "+100%FREE", "/dev/ubuntu-vg/ubuntu-lv"]])
 
+    def test_pv_with_mounted_lv_on_newer_lsblk(self):
+        # util-linux 2.39 (24.04) lists a device's children flat, and first, unless -d is given
+        fake_sysfs(self.tmp.name, "vdb", 10, [("vdb1", 1, 2048, 4 * GIB_SECTORS)])
+
+        def rj(argv, timeout=60):
+            if argv[0] == "pvs":
+                return {"report": [{"pv": [{"vg_name": "data"}]}]}
+            child = {"fstype": "ext4", "mountpoints": ["/srv/data"]}
+            pv = {"fstype": "LVM2_member", "mountpoints": [None]}
+            return {"blockdevices": [pv] if "-d" in argv else [child, pv]}
+        lv = {"lv_path": "/dev/data/srv", "vg": "data", "mnt": "/srv/data"}
+        with mock.patch.object(grow, "run_json", side_effect=rj), \
+             mock.patch.object(grow, "have", return_value=True), \
+             mock.patch.object(grow, "_mounted_lvs", return_value=[lv]):
+            p = grow.partition_proposals()[0]
+        self.assertEqual(p.steps[1], ["pvresize", "/dev/vdb1"])
+        self.assertNotIn(["resize2fs", "/dev/vdb1"], p.steps)
+        self.assertEqual(p.backups[-1][:2], ["vgcfgbackup", "-f"])
+        self.assertEqual(p.backups[-1][-1], "data")
+
     def test_missing_growpart_is_reported(self):
         fake_sysfs(self.tmp.name, "sda", 20, [("sda1", 1, 2048, 10 * GIB_SECTORS)])
         with mock.patch.object(grow, "run_json", return_value=lsblk("ext4", "/")), \
