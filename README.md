@@ -130,6 +130,10 @@ some things take up a lot of space and still aren't the therapist's call. a venv
 | spare kernels | two or more besides the running one. one spare is a good idea, more is nostalgia |
 | flatpak gpu driver | flatpak apps without the gl extension for your nvidia driver, after a driver update |
 | platformio | platforms no `platformio.ini` in your home uses, with their toolchains still installed |
+| duplicates | files over 50 mb that are byte for byte the same (size, then both ends, then a full hash). keeps the oldest. hard links don't count; deleting one frees nothing |
+| steam games | over 1 gb, not played for 180 days, or never |
+| big logs | one log over 500 mb, in `/var/log` or a `*.log` in your home. something is shouting; the hint reads its last lines before silencing it |
+| docker images | no container uses them, not even a stopped one, and they're over 90 days old |
 
 ![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)
 

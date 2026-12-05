@@ -6,13 +6,15 @@ therapist only points at them.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shlex
 import time
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 
-from .common import du_bytes, have, run, user_home
+from .common import du_bytes, have, parse_size, run, user_home
 from .i18n import _
 
 MIN_ENV = 300 * 1024**2        # venvs / node_modules worth mentioning
@@ -20,6 +22,14 @@ MIN_CACHE = 200 * 1024**2      # app caches worth mentioning
 MIN_DOWNLOAD = 100 * 1024**2
 MIN_TRASH = 100 * 1024**2
 SCAN_DEPTH = 6
+MIN_DUP = 50 * 1024**2         # duplicate files smaller than this aren't worth the hashing
+MIN_LOG = 500 * 1024**2
+MIN_GAME = 1024**3
+GAME_IDLE_DAYS = 180
+IMAGE_IDLE_DAYS = 90
+LOG_DIR = "/var/log"           # tests point this elsewhere
+STEAM_LIBS = [".local/share/Steam/steamapps", ".steam/steam/steamapps",
+              ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"]
 LOCKS = ("requirements-lock.txt", "requirements.txt", "uv.lock", "poetry.lock", "Pipfile.lock",
          "pyproject.toml", "package-lock.json", "yarn.lock", "pnpm-lock.yaml")
 NVIDIA_VERSION = "/proc/driver/nvidia/version"   # tests point this elsewhere
@@ -41,6 +51,7 @@ APP_CACHES = [
 @dataclass
 class Note:
     kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio
+                       # | duplicate | steam | log | docker
     title: str
     size: int | None
     detail: str
@@ -61,9 +72,10 @@ def _tilde(path: str, home: str) -> str:
     return "~" + path[len(home):] if path.startswith(home + "/") else path
 
 
-def walk_home(home: str, depth: int = SCAN_DEPTH):
+def walk_home(home: str, depth: int = SCAN_DEPTH, big: list | None = None):
     """Yields (venvs, node_modules dirs, platformio.ini files) under home.
-    Hidden directories are skipped, except a hidden venv such as .venv."""
+    Hidden directories are skipped, except a hidden venv such as .venv.
+    If `big` is a list, (path, size) of files of at least MIN_DUP bytes are added to it."""
     venvs, nodes, pios = [], [], []
     stack = [(home, 0)]
     while stack:
@@ -76,8 +88,13 @@ def walk_home(home: str, depth: int = SCAN_DEPTH):
             try:
                 if e.is_symlink():
                     continue
-                if e.is_file() and e.name == "platformio.ini":
-                    pios.append(e.path)
+                if e.is_file():
+                    if e.name == "platformio.ini":
+                        pios.append(e.path)
+                    elif big is not None:
+                        size = e.stat().st_size
+                        if size >= MIN_DUP:
+                            big.append((e.path, size))
                 if not e.is_dir():
                     continue
             except OSError:
@@ -229,13 +246,168 @@ def _platformio_notes(home, pios) -> list[Note]:
     return out
 
 
+def _hash(path: str, head_only: bool = False) -> str | None:
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            if head_only:
+                h.update(f.read(1024**2))
+                f.seek(-min(1024**2, os.fstat(f.fileno()).st_size), os.SEEK_END)
+                h.update(f.read())
+            else:
+                for chunk in iter(lambda: f.read(4 * 1024**2), b""):
+                    h.update(chunk)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def duplicates(files: list[tuple[str, int]]) -> list[list[str]]:
+    """Groups of identical files, oldest first: same size, then the same first and last MiB,
+    then the same full hash. Hard links to one inode count once; deleting one frees nothing."""
+    names = {}   # one name per inode: the shortest, so the answer doesn't depend on directory order
+    for path, size in files:
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        key = (st.st_dev, st.st_ino)
+        if key not in names or (len(path), path) < (len(names[key][0]), names[key][0]):
+            names[key] = (path, size)
+    by_size = defaultdict(list)
+    for path, size in names.values():
+        by_size[size].append(path)
+    groups = []
+    for paths in by_size.values():
+        if len(paths) < 2:
+            continue
+        ends = defaultdict(list)
+        for p in paths:
+            if (h := _hash(p, head_only=True)) is not None:
+                ends[h].append(p)
+        for cand in ends.values():
+            if len(cand) < 2:
+                continue
+            full = defaultdict(list)
+            for p in cand:
+                if (h := _hash(p)) is not None:
+                    full[h].append(p)
+            groups += [sorted(g, key=lambda p: (os.stat(p).st_mtime, p)) for g in full.values() if len(g) > 1]
+    return groups
+
+
+def _dup_notes(home, files) -> list[Note]:
+    out = []
+    for g in duplicates(files):
+        size = os.stat(g[0]).st_size
+        extra = g[1:]
+        out.append(Note("duplicate", _("r_dup", name=os.path.basename(g[0]), n=len(g)), size * len(extra),
+                        _("r_dup_detail", keep=_tilde(g[0], home),
+                          copies=", ".join(_tilde(p, home) for p in extra)),
+                        "rm " + " ".join(shlex.quote(p) for p in extra)))
+    return out
+
+
+def _acf(text: str, key: str) -> str | None:
+    m = re.search(rf'"{key}"\s+"([^"]*)"', text)
+    return m.group(1) if m else None
+
+
+def _steam_notes(home) -> list[Note]:
+    out, now = [], time.time()
+    for rel in STEAM_LIBS:
+        lib = os.path.join(home, rel)
+        if not os.path.isdir(lib) or os.path.islink(lib):
+            continue
+        for name in sorted(os.listdir(lib)):
+            if not (name.startswith("appmanifest_") and name.endswith(".acf")):
+                continue
+            try:
+                with open(os.path.join(lib, name), errors="ignore") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            size = int(_acf(text, "SizeOnDisk") or 0)
+            last = int(_acf(text, "LastPlayed") or 0)
+            if size < MIN_GAME:
+                continue
+            days = int((now - last) // 86400) if last else None
+            if days is not None and days < GAME_IDLE_DAYS:
+                continue
+            appid = _acf(text, "appid") or name[12:-4]
+            game = _acf(text, "name") or appid
+            out.append(Note("steam", _("r_game", name=game), size,
+                            _("r_game_detail", days=days) if days is not None else _("r_game_never"),
+                            f"steam steam://uninstall/{appid}"))
+        break   # the same library is often reachable by several of these paths
+    return out
+
+
+def _log_notes(home) -> list[Note]:
+    out = []
+    for root in (LOG_DIR, home):
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if not x.startswith(".") and x != "journal"
+                       and not os.path.islink(os.path.join(d, x))]
+            if d.count(os.sep) - root.count(os.sep) >= 3:
+                dirs[:] = []
+            for fn in files:
+                if root == home and not fn.endswith(".log"):
+                    continue
+                p = os.path.join(d, fn)
+                try:
+                    st = os.lstat(p)
+                except OSError:
+                    continue
+                size = st.st_blocks * 512
+                if size >= MIN_LOG:
+                    sudo = "" if os.access(p, os.W_OK) else "sudo "
+                    out.append(Note("log", _("r_log", path=_tilde(p, home)), size, _("r_log_detail"),
+                                    f"{sudo}tail -n 20 {shlex.quote(p)}; {sudo}truncate -s 0 {shlex.quote(p)}"))
+    return out
+
+
+def _docker_notes() -> list[Note]:
+    if not have("docker"):
+        return []
+    imgs = run(["docker", "image", "ls", "--format", "{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.CreatedAt}}\t{{.Size}}"])
+    if imgs.returncode != 0:
+        return []
+    used = set(run(["docker", "ps", "-a", "--format", "{{.Image}}"]).stdout.split())
+    now, idle, total = time.time(), [], 0
+    for ln in imgs.stdout.splitlines():
+        cols = ln.split("\t")
+        if len(cols) != 4:
+            continue
+        iid, ref, created, size = cols
+        if ref in used or iid in used or ref.split(":")[0] in used:
+            continue
+        try:
+            t = time.mktime(time.strptime(created[:19], "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            continue
+        days = int((now - t) // 86400)
+        if days >= IMAGE_IDLE_DAYS:
+            idle.append((ref, days))
+            total += parse_size(size)
+    if not idle:
+        return []
+    idle.sort(key=lambda x: -x[1])
+    names = ", ".join(r for r, _d in idle[:3]) + (" …" if len(idle) > 3 else "")
+    return [Note("docker", _("r_docker", n=len(idle)), total,
+                 _("r_docker_detail", oldest=idle[0][1], names=names),
+                 f'docker image prune -a --filter "until={IMAGE_IDLE_DAYS * 24}h"')]
+
+
 def notes() -> list[Note]:
     home = user_home()
-    venvs, nodes, pios = walk_home(home)
+    big: list[tuple[str, int]] = []
+    venvs, nodes, pios = walk_home(home, big=big)
     out: list[Note] = []
     for fn in (lambda: _env_notes(home, venvs, nodes), lambda: _app_cache_notes(home),
                lambda: _download_notes(home), lambda: _trash_notes(home), _kernel_notes,
-               _flatpak_gl_notes, lambda: _platformio_notes(home, pios)):
+               _flatpak_gl_notes, lambda: _platformio_notes(home, pios), lambda: _dup_notes(home, big),
+               lambda: _steam_notes(home), lambda: _log_notes(home), _docker_notes):
         try:
             out += fn()
         except Exception:  # a note that can't be written is not worth a crash

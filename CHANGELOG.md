@@ -7,6 +7,7 @@ the patient's file. strictly confidential, except it's on github.
 - debian 12 joins too. ci runs it in a container; lint, tests, every command and a mounted `grow` also ran in a debian 12 vm. no snap there, so the snap targets just say so.
 - `status` knows about software raid. a mirror in sync, one that is rebuilding, and one that has lost a disk (with the name of the disk) each look different, and a degraded or inactive array is critical: exit 1, for your cron jobs. read from `/proc/mdstat`, so no root needed.
 - `health` reads more of what an nvme drive admits to: spare blocks running out is a failure, 80% of rated life is a warning, past 100% is a stronger one, and it says how much has been written to it.
+- `reflect` has four new things to say: identical copies of big files (hard links excluded), steam games nobody played for half a year, single log files over 500 mb, and docker images no container has used in 90 days.
 - `health` no longer calls a vm's virtio or xen disk "unknown" with an error attached. it says "virtual": there is no smart in there, and the host's disks are the host's problem.
 
 ## 0.3.0
