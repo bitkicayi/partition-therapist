@@ -22,6 +22,12 @@ that's it. it's python 3.10 and the standard library, which 22.04 already has.
 it installs to `/usr/local` on purpose: the therapist does its real work as root, and `sudo` doesn't look in `~/.local/bin`.
 you get `partition-therapist` and its short name, `therapist`. `sudo make uninstall` ends the relationship cleanly.
 
+follow-up sessions don't update themselves. `therapist --version` tells you which one you're seeing; to catch up:
+
+```bash
+cd partition-therapist && git pull && sudo make install
+```
+
 two optional friends, only for the parts that need them:
 
 ```bash
@@ -161,6 +167,8 @@ command names, target ids and json keys stay english in both, so scripts don't h
 **`grow` found nothing, but i know there's space.** run it with `sudo`: lvm can't be read without root. gaps under 1 gib are ignored on purpose.
 
 **`grow` says `growpart` is missing.** `sudo apt install cloud-guest-utils`. it's the one tool that grows a partition while it's mounted.
+
+**a command from this readme doesn't exist.** you're seeing an older therapist. `therapist --version`, then `git pull && sudo make install`.
 
 **`usage` says some entries could not be read.** permission denied. `sudo therapist usage /` sees everything.
 
