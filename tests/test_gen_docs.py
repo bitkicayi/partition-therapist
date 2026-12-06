@@ -84,6 +84,9 @@ class CompletionTest(unittest.TestCase):
         self.assertEqual(self.complete("watch", "--days", ""), [])
         self.assertEqual(self.complete("usage", "-n", ""), [])
 
+    def test_prom_completes_files(self):
+        self.assertEqual(self.complete("watch", "--prom", "READ"), ["README.md"])
+
     def test_usage_completes_directories(self):
         self.assertEqual(sorted(self.complete("usage", "pa")), ["packaging", "partition_therapist"])
 

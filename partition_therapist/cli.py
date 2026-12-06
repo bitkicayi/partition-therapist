@@ -8,7 +8,7 @@ import os
 import re
 import sys
 
-from . import __version__, clean, common, grow, health, i18n, reflect, status, usage, watch
+from . import __version__, clean, common, grow, health, i18n, prom, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -289,16 +289,28 @@ def cmd_reflect(a) -> int:
 
 
 def cmd_watch(a) -> int:
-    if a.record:
-        if common.DEMO:
+    if a.record or a.prom:
+        # writers, for a timer or cron: they always exit 0, filling disks are reported, not failed on
+        if common.DEMO and (a.record or a.prom != "-"):
             print(_("watch_demo_record"))
             return 0
-        path = watch.history_path(for_write=True)
-        sample = watch.record(path=path)
-        fc = watch.forecast(watch.history(path))
-        print(_("watch_recorded", n=len(sample["fs"]), path=path))
-        for lvl, msg in watch.warnings(fc):
-            print(("✖ " if lvl == "crit" else "⚠ ") + msg, file=sys.stderr)
+        path = watch.history_path(for_write=a.record)
+        if a.record:
+            sample = watch.record(path=path)
+            print(_("watch_recorded", n=len(sample["fs"]), path=path), file=sys.stderr if a.prom == "-" else sys.stdout)
+        hist = watch.history(path)
+        fss = status.filesystems()
+        fc = watch.forecast(hist, fss)
+        if a.prom:
+            text = prom.render(fss, fc, status.raid_arrays(), samples=len(hist))
+            if a.prom == "-":
+                sys.stdout.write(text)
+            else:
+                prom.write(a.prom, text)
+                print(_("watch_prom_written", path=a.prom))
+        if a.record:
+            for lvl, msg in watch.warnings(fc):
+                print(("✖ " if lvl == "crit" else "⚠ ") + msg, file=sys.stderr)
         return 0
     samples = watch.history()
     fc = watch.forecast(samples)
@@ -413,6 +425,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = add("watch", "h_watch", cmd_watch)
     s.add_argument("--record", action="store_true", help=_("h_record"))
+    s.add_argument("--prom", metavar="FILE", help=_("h_prom"))
     s.add_argument("--days", type=int, default=14, metavar="N", help=_("h_watch_days"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 

@@ -171,6 +171,24 @@ therapist watch
 it needs three pages over at least a day before it has an opinion. a sudden drop (you cleaned, you deleted a backup) starts a new trend; until that one has enough pages, the old rate is measured against today's free space, which is usually the question you're asking anyway.
 the timer runs once a day at low priority, sandboxed: read-only everywhere except its own folder, no network. no systemd? `sudo therapist watch --record` from cron does the same. the diary keeps 400 days and stays when you uninstall; it's yours.
 
+### telling prometheus
+
+already running node_exporter? `watch --prom FILE` writes what the therapist knows for its textfile collector: size, used, free and inodes per filesystem, growth per day, days until full, and the state of every raid array. no port is opened; it writes a file, atomically, and node_exporter reads it. `--prom -` prints it instead.
+to have the timer do it every day, give it one more line and the one folder it may write to:
+
+```bash
+sudo systemctl edit partition-therapist-watch.service
+```
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/bin/partition-therapist --lang en watch --record --prom /var/lib/prometheus/node-exporter/partition-therapist.prom
+ReadWritePaths=/var/lib/prometheus/node-exporter
+```
+
+then alert on `partition_therapist_days_until_full < 7`, or on `partition_therapist_raid_state{state="degraded"} == 1`. smart stays out of it: asking every day would wake disks that went to sleep, and `therapist health` is one command away.
+
 ## the other half (`grow`)
 
 the ubuntu server installer (22.04 and 24.04 alike) puts `/` on lvm and gives it half the disk, at most 100 gb. the rest sits in the volume group, unused, forever, unless someone tells it.
@@ -242,7 +260,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 120 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 128 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

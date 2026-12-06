@@ -145,13 +145,14 @@ def completion() -> str:
         if name == "help":
             words += " " + " ".join(n for n in cmds if n != "help")
         takes = " ".join(o for a in p._actions if a.nargs != 0 for o in a.option_strings if o != "--lang")
-        per_cmd.append(f'        {name}) words="{words}"; takes=" {takes} " ;;')
+        files = " ".join(o for a in p._actions if a.metavar == "FILE" for o in a.option_strings)
+        per_cmd.append(f'        {name}) words="{words}"; takes=" {takes} "; files=" {files} " ;;')
     return f"""# bash completion for partition-therapist and therapist {__version__}.
 # generated from the argument parser by packaging/gen_docs.py; edit that, not this.
 _partition_therapist() {{
     local cur="${{COMP_WORDS[COMP_CWORD]}}" prev="${{COMP_WORDS[COMP_CWORD-1]}}"
     local commands="{' '.join(cmds)}"
-    local cmd="" words="" takes="" i
+    local cmd="" words="" takes="" files="" i
     for ((i = 1; i < COMP_CWORD; i++)); do
         case "${{COMP_WORDS[i]}}" in
             --lang) ((i++)) ;;
@@ -170,6 +171,11 @@ _partition_therapist() {{
     case "$cmd" in
 {chr(10).join(per_cmd)}
     esac
+    if [[ $files == *" $prev "* ]]; then
+        compopt -o filenames 2>/dev/null
+        COMPREPLY=($(compgen -f -- "$cur"))
+        return
+    fi
     [[ $takes == *" $prev "* ]] && return    # it wants a number here, not a word
     if [[ $cmd == usage && $cur != -* ]]; then
         compopt -o filenames 2>/dev/null
