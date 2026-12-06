@@ -4,3 +4,5 @@ build/
 dist/
 # by-product of `make screens`; only the pngs matter
 docs/screens.gif
+# a downloaded release next to the repo
+/*.deb

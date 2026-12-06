@@ -15,11 +15,11 @@ made this for myself. use it if you want ([mit](LICENSE)). the therapist is not 
 the short way, a `.deb` from the latest release:
 
 ```bash
-wget https://github.com/bitkicayi/partition-therapist/releases/latest/download/partition-therapist_latest_all.deb
+cd /tmp && wget https://github.com/bitkicayi/partition-therapist/releases/latest/download/partition-therapist_latest_all.deb
 sudo apt install ./partition-therapist_latest_all.deb
 ```
 
-apt pulls in what it needs and recommends `smartmontools` and `cloud-guest-utils`. a newer one installs over the old one the same way; `sudo apt purge partition-therapist` ends the relationship and leaves nothing behind.
+apt pulls in what it needs and recommends `smartmontools` and `cloud-guest-utils`. (`/tmp`, because apt's own user can't read your home and says so.) coming from `make install`? `sudo make uninstall` first, then `hash -r`, or your shell keeps calling the old address. a newer one installs over the old one the same way; `sudo apt purge partition-therapist` ends the relationship and leaves nothing behind.
 
 the long way, from the repo:
 

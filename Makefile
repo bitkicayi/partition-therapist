@@ -17,16 +17,17 @@ install:
 	ln -sf partition-therapist $(BIN)/therapist
 	install -d $(UNITS)
 	for u in $(UNIT_FILES); do sed 's|@BIN@|$(PREFIX)/bin|' packaging/systemd/$$u > $(UNITS)/$$u; chmod 644 $(UNITS)/$$u; done
-	-test -d /run/systemd/system && systemctl daemon-reload
+	@if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 # removes only the files it installed, one by one. no rm -rf on a variable.
 uninstall:
 	rm -f $(addprefix $(LIB)/partition_therapist/,$(MODULES))
 	rm -rf $(LIB)/partition_therapist/__pycache__
 	-rmdir $(LIB)/partition_therapist $(LIB)
 	rm -f $(BIN)/partition-therapist $(BIN)/therapist
-	-test -d /run/systemd/system && systemctl disable --now partition-therapist-watch.timer 2>/dev/null
+	@# an older install may have no timer at all; that's not an error
+	@if [ -d /run/systemd/system ]; then systemctl disable --now partition-therapist-watch.timer >/dev/null 2>&1 || true; fi
 	rm -f $(addprefix $(UNITS)/,$(UNIT_FILES))
-	-test -d /run/systemd/system && systemctl daemon-reload
+	@if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 test:
 	python3 -m unittest discover -s tests -t . -v
 
