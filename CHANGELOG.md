@@ -2,7 +2,7 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## unreleased
+## 0.5.0
 
 - `therapist help`, and `help clean` for one command up close. the help has examples now, and a last word.
 - `--lang tr` reaches argparse too: "kullanım:", "seçenekler:", and its error messages, on every python from 3.10 to 3.14.
