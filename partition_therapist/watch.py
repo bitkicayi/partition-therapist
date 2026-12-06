@@ -148,9 +148,26 @@ def describe(r: dict) -> str:
     return _("trend_unknown", n=r["samples"])
 
 
-def current_warnings(fss: list[dict]) -> list[tuple[str, str]]:
-    """For `status`: trend warnings if there is a diary, nothing otherwise. Never raises."""
+def arrow(r: dict | None) -> str:
+    """A few characters for a table cell: ↗ 6 days, → or ↘. Empty while the diary is too thin."""
+    if not r or r["trend"] == "unknown":
+        return ""
+    if r["trend"] == "filling":
+        d = r["days"]
+        if d < 1:
+            return "↗ <" + _("arrow_day")
+        return "↗ " + (_("arrow_day") if round(d) == 1 else _("arrow_days", days=f"{d:.0f}"))
+    return "→" if r["trend"] == "steady" else "↘"
+
+
+def current_forecast(fss: list[dict]) -> list[dict]:
+    """The forecast if there is a diary, nothing otherwise. Never raises."""
     try:
-        return warnings(forecast(history(), fss))
+        return forecast(history(), fss)
     except Exception:  # a broken diary must not break status
         return []
+
+
+def current_warnings(fss: list[dict]) -> list[tuple[str, str]]:
+    """For `status`: trend warnings if there is a diary, nothing otherwise. Never raises."""
+    return warnings(current_forecast(fss))

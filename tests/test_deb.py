@@ -40,6 +40,16 @@ class DebTest(unittest.TestCase):
         self.assertTrue(dirs and all(d == "drwxr-xr-x" for d in dirs), dirs)
         self.assertFalse([p for p in rows if "__pycache__" in p or p.endswith(".pyc")])
 
+    def test_man_pages_and_completion(self):
+        listing = subprocess.run(["dpkg-deb", "-c", self.deb], capture_output=True, text=True).stdout
+        rows = {ln.split()[5].lstrip("."): ln.split()[0] for ln in listing.splitlines()}
+        for where in ("/usr/share/man/man8", "/usr/share/man/tr/man8"):
+            self.assertEqual(rows[f"{where}/partition-therapist.8.gz"], "-rw-r--r--")
+            self.assertTrue(rows[f"{where}/therapist.8.gz"].startswith("l"))
+        comp = "/usr/share/bash-completion/completions"
+        self.assertEqual(rows[f"{comp}/partition-therapist"], "-rw-r--r--")
+        self.assertTrue(rows[f"{comp}/therapist"].startswith("l"))
+
     def test_timer_ships_disabled_and_points_at_usr_bin(self):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["dpkg-deb", "-R", self.deb, d], check=True)

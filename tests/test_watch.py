@@ -86,6 +86,21 @@ class TrendTest(unittest.TestCase):
         self.assertIn("bu gidişle", watch.warnings([r])[0][1])
 
 
+class ArrowTest(unittest.TestCase):
+    def test_arrows_in_both_languages(self):
+        filling = {"trend": "filling", "days": 6.2}
+        i18n.set_lang("en")
+        self.assertEqual(watch.arrow(filling), "↗ 6 days")
+        self.assertEqual(watch.arrow({"trend": "filling", "days": 1.2}), "↗ 1 day")
+        self.assertEqual(watch.arrow({"trend": "filling", "days": 0.3}), "↗ <1 day")
+        self.assertEqual(watch.arrow({"trend": "steady", "days": None}), "→")
+        self.assertEqual(watch.arrow({"trend": "shrinking", "days": None}), "↘")
+        self.assertEqual(watch.arrow({"trend": "unknown", "days": None}), "")
+        self.assertEqual(watch.arrow(None), "")
+        i18n.set_lang("tr")
+        self.assertEqual(watch.arrow(filling), "↗ 6 gün")
+
+
 class DiaryTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -6,6 +6,10 @@ the patient's file. strictly confidential, except it's on github.
 
 - `therapist help`, and `help clean` for one command up close. the help has examples now, and a last word.
 - `--lang tr` reaches argparse too: "kullanım:", "seçenekler:", and its error messages, on every python from 3.10 to 3.14.
+- a man page, `man therapist`, in english and turkish, and bash completion for commands, options and `clean` targets. both come with the `.deb` and `make install`, generated from the argument parser so they can't drift from `--help`.
+- the tui's status tab shows where each filesystem is heading, next to how full it is: `↗ 6 days`, `→`, `↘`. red within a week, yellow within a month.
+- `reflect` dates docker images by when they arrived on this machine, not by when someone built them. a 2020 image pulled yesterday is not idle. the hint is now an explicit `docker image rm` with the names, because `docker image prune --filter until=` goes by a different date and quietly removed nothing. one image under two names counts once.
+- `make install DESTDIR=…` no longer asks systemd to reload a tree it doesn't run.
 
 ## 0.4.0
 

@@ -26,16 +26,22 @@ jobs:
           sudo make install
           partition-therapist --demo --lang en status || test $? -eq 1
           therapist --version
+          test -e /usr/local/share/man/man8/therapist.8.gz
+          bash -c 'source /usr/local/share/bash-completion/completions/therapist && complete -p therapist'
           sudo make uninstall
           test ! -e /usr/local/bin/partition-therapist
+          test ! -e /usr/local/share/man/man8/therapist.8.gz
       - name: the .deb, installed and purged
         run: |
           make deb
           sudo apt-get install -y ./dist/partition-therapist_*_all.deb
           therapist --version
           partition-therapist --demo --lang tr status || test $? -eq 1
+          man -w therapist && test -e /usr/share/man/tr/man8/therapist.8.gz
+          bash -c 'source /usr/share/bash-completion/completions/therapist && complete -p therapist'
           sudo apt-get purge -y partition-therapist
           test ! -e /usr/bin/therapist && test ! -e /usr/lib/partition-therapist
+          test ! -e /usr/share/man/man8/partition-therapist.8.gz
 
   # no debian runners on github; a container is close enough for lint, tests and install.
   # the real thing (lvm, raid, nvme, a mounted grow) ran in a debian 12 vm.

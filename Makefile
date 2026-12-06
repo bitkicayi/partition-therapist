@@ -4,6 +4,11 @@ BIN := $(DESTDIR)$(PREFIX)/bin
 MODULES := $(notdir $(wildcard partition_therapist/*.py))
 UNITS := $(DESTDIR)$(PREFIX)/lib/systemd/system
 UNIT_FILES := partition-therapist-watch.service partition-therapist-watch.timer
+MAN := $(DESTDIR)$(PREFIX)/share/man
+COMP := $(DESTDIR)$(PREFIX)/share/bash-completion/completions
+MANS := man8/partition-therapist.8.gz man8/therapist.8.gz tr/man8/partition-therapist.8.gz tr/man8/therapist.8.gz
+# -B: sudo make install should not leave root-owned __pycache__ in your clone
+GEN := python3 -B packaging/gen_docs.py
 
 .PHONY: install uninstall test lint demo screens deb
 
@@ -17,7 +22,16 @@ install:
 	ln -sf partition-therapist $(BIN)/therapist
 	install -d $(UNITS)
 	for u in $(UNIT_FILES); do sed 's|@BIN@|$(PREFIX)/bin|' packaging/systemd/$$u > $(UNITS)/$$u; chmod 644 $(UNITS)/$$u; done
-	@if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+	@if [ -z "$(DESTDIR)" ] && [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+	install -d $(MAN)/man8 $(MAN)/tr/man8 $(COMP)
+	$(GEN) man en | gzip -9n > $(MAN)/man8/partition-therapist.8.gz
+	$(GEN) man tr | gzip -9n > $(MAN)/tr/man8/partition-therapist.8.gz
+	ln -sf partition-therapist.8.gz $(MAN)/man8/therapist.8.gz
+	ln -sf partition-therapist.8.gz $(MAN)/tr/man8/therapist.8.gz
+	chmod 644 $(MAN)/man8/partition-therapist.8.gz $(MAN)/tr/man8/partition-therapist.8.gz
+	$(GEN) completion > $(COMP)/partition-therapist
+	chmod 644 $(COMP)/partition-therapist
+	ln -sf partition-therapist $(COMP)/therapist
 # removes only the files it installed, one by one. no rm -rf on a variable.
 uninstall:
 	rm -f $(addprefix $(LIB)/partition_therapist/,$(MODULES))
@@ -25,9 +39,10 @@ uninstall:
 	-rmdir $(LIB)/partition_therapist $(LIB)
 	rm -f $(BIN)/partition-therapist $(BIN)/therapist
 	@# an older install may have no timer at all; that's not an error
-	@if [ -d /run/systemd/system ]; then systemctl disable --now partition-therapist-watch.timer >/dev/null 2>&1 || true; fi
+	@if [ -z "$(DESTDIR)" ] && [ -d /run/systemd/system ]; then systemctl disable --now partition-therapist-watch.timer >/dev/null 2>&1 || true; fi
 	rm -f $(addprefix $(UNITS)/,$(UNIT_FILES))
-	@if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+	rm -f $(addprefix $(MAN)/,$(MANS)) $(COMP)/partition-therapist $(COMP)/therapist
+	@if [ -z "$(DESTDIR)" ] && [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 test:
 	python3 -m unittest discover -s tests -t . -v
 

@@ -39,6 +39,7 @@ pipx install git+https://github.com/bitkicayi/partition-therapist.git
 
 either way it's python (3.10 or newer) and the standard library, which all three already have. debian has no snap, so the snap targets politely sit this one out.
 you get `partition-therapist` and its short name, `therapist`. follow-up sessions don't update themselves; `therapist --version` tells you which one you're seeing.
+the `.deb` and `make install` also leave a man page (`man therapist`, in turkish too) and tab completion for commands, options and `clean` targets (new shells only). both are written from the same argument parser as `--help`, so the three can't tell different stories.
 
 two optional friends, only for the parts that need them:
 
@@ -151,14 +152,14 @@ some things take up a lot of space and still aren't the therapist's call. a venv
 | duplicates | files over 50 mb that are byte for byte the same (size, then both ends, then a full hash). keeps the oldest. hard links don't count; deleting one frees nothing |
 | steam games | over 1 gb, not played for 180 days, or never |
 | big logs | one log over 500 mb, in `/var/log` or a `*.log` in your home. something is shouting; the hint reads its last lines before silencing it |
-| docker images | no container uses them, not even a stopped one, and they're over 90 days old |
+| docker images | no container uses them, not even a stopped one, and they arrived over 90 days ago (pulled or tagged here, not built somewhere in 2020). the hint is a plain `docker image rm`: prune keeps a different calendar |
 
 ![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)
 
 ## keeping a diary (`watch`)
 
 one visit says how full the disk is. it takes a few visits to say how fast.
-`watch --record` writes one line a day to `/var/lib/partition-therapist/history.jsonl`: how much each filesystem uses. `watch` draws a straight line through the last 30 days and tells you when it hits the ceiling. `status` (and the tui) warn when that is within 30 days, and call it critical within 7.
+`watch --record` writes one line a day to `/var/lib/partition-therapist/history.jsonl`: how much each filesystem uses. `watch` draws a straight line through the last 30 days and tells you when it hits the ceiling. `status` (and the tui) warn when that is within 30 days, and call it critical within 7. the tui's status tab also puts an arrow next to each filesystem: `↗ 6 days`, `→`, or `↘` for the ones losing weight.
 
 ```bash
 sudo systemctl enable --now partition-therapist-watch.timer   # once. it ships disabled: the diary is your call
@@ -241,7 +242,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 58 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 115 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

@@ -43,8 +43,10 @@ class App:
     def _load_status(self):
         fss = status.filesystems()
         arrays = status.raid_arrays()
+        fc = watch.current_forecast(fss)
         return {"fs": fss, "devs": status.block_devices(), "raid": arrays,
-                "warns": status.warnings(fss, arrays=arrays) + watch.current_warnings(fss)}
+                "trend": {r["target"]: r for r in fc},
+                "warns": status.warnings(fss, arrays=arrays) + watch.warnings(fc)}
 
     def _load_usage(self):
         t = self.tabs[1]
@@ -87,6 +89,14 @@ class App:
             return curses.A_DIM
         return curses.color_pair(RED if p >= 95 else YELLOW if p >= 85 else GREEN)
 
+    @staticmethod
+    def trend_attr(r):
+        if not r or r["trend"] != "filling":
+            return curses.color_pair(GREEN) if r and r["trend"] == "shrinking" else curses.A_DIM
+        if r["days"] <= watch.CRIT_DAYS:
+            return curses.color_pair(RED) | curses.A_BOLD
+        return curses.color_pair(YELLOW) if r["days"] <= watch.WARN_DAYS else curses.A_DIM
+
     def bar(self, p, width=20):
         n = round(width * min(p or 0, 100) / 100)
         return [("█" * n, self.pc(p)), ("░" * (width - n), curses.A_DIM)]
@@ -110,6 +120,7 @@ class App:
                 L.append(([(f"{f['target']:<22} {f['fstype']:<6} {human(f['size']):>7} "
                              f"{human(f['used']):>10} {human(f['avail']):>7}  ", 0),
                            *self.bar(f["use_pct"]), (f" {f['use_pct']:5.1f}%  ", self.pc(f["use_pct"])),
+                           (f"{watch.arrow(d['trend'].get(f['target'])):<11}", self.trend_attr(d["trend"].get(f["target"]))),
                            (ino, self.pc(f["inode_pct"]))], None))
             if d["warns"]:
                 L.append(([], None))

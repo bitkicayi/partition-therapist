@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+import gen_docs
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = "usr/lib/partition-therapist"
 
@@ -49,6 +51,12 @@ def main(version):
             put(tree, "usr/share/doc/partition-therapist/copyright", f.read())
         with open(os.path.join(ROOT, "CHANGELOG.md"), "rb") as f:
             put(tree, "usr/share/doc/partition-therapist/changelog.gz", gzip.compress(f.read(), 9, mtime=0))
+        for lang, where in (("en", "usr/share/man/man8"), ("tr", "usr/share/man/tr/man8")):
+            put(tree, f"{where}/partition-therapist.8.gz", gzip.compress(gen_docs.man(lang).encode(), 9, mtime=0))
+            os.symlink("partition-therapist.8.gz", os.path.join(tree, where, "therapist.8.gz"))
+        comp = "usr/share/bash-completion/completions"
+        put(tree, f"{comp}/partition-therapist", gen_docs.completion())
+        os.symlink("partition-therapist", os.path.join(tree, comp, "therapist"))
         for extra in sorted(glob.glob(os.path.join(ROOT, "packaging", "systemd", "*"))):
             with open(extra) as f:
                 put(tree, f"usr/lib/systemd/system/{os.path.basename(extra)}", f.read().replace("@BIN@", "/usr/bin"))

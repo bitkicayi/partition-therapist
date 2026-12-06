@@ -58,6 +58,12 @@ class TuiTest(unittest.TestCase):
                      "Reflect", "nostalgia"):
             self.assertIn(word, text)
 
+    def test_status_tab_shows_where_things_are_heading(self):
+        status, text = drive([b"q"])
+        self.assertEqual(status, 0)
+        self.assertIn("↗ 6 days", text)      # the demo / gains 1.1G a day
+        self.assertIn("→", text)
+
     def test_clean_dialog_runs_fake_steps(self):
         # select apt cache, apply, confirm, press Enter after the run, quit
         status, text = drive([b"4", b" ", b"a", b"y", b"\r", b"q"])
@@ -70,6 +76,7 @@ class TuiTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("Sağlık", text)
         self.assertIn("DİKKAT", text)
+        self.assertIn("↗ 6 gün", text)
 
 
 if __name__ == "__main__":

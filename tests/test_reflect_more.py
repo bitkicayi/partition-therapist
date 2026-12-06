@@ -92,8 +92,8 @@ class LogTest(Base):
 DAY = 86400
 
 
-def stamp(days_ago):
-    return time.strftime("%Y-%m-%d %H:%M:%S +0000 UTC", time.localtime(time.time() - days_ago * DAY))
+def iso(days_ago):
+    return '"' + time.strftime("%Y-%m-%dT%H:%M:%S.5Z", time.gmtime(time.time() - days_ago * DAY)) + '"'
 
 
 class DockerTest(Base):
@@ -102,28 +102,44 @@ class DockerTest(Base):
             return super().run(result)
 
     def fake(self, images, containers):
+        """images: (id, ref, size, tagged days ago or None, built days ago); containers: {cid: image id}"""
         def run(argv, timeout=60, input=None):
             if argv[:3] == ["docker", "image", "ls"]:
-                return cp("\n".join("\t".join(i) for i in images) + "\n")
-            return cp("\n".join(containers) + "\n")
+                return cp("".join(f"{i}\t{r}\t{s}\n" for i, r, s, _t, _b in images))
+            if argv[:3] == ["docker", "ps", "-aq"]:
+                return cp("".join(c + "\n" for c in containers))
+            if argv[:3] == ["docker", "container", "inspect"]:
+                return cp("".join(containers[c] + "\n" for c in argv[5:]))
+            if argv[:3] == ["docker", "image", "inspect"]:
+                seen = {}
+                for i, _r, _s, t, b in images:
+                    seen[i] = f"{i} {iso(t) if t is not None else chr(34) + '0001-01-01T00:00:00Z' + chr(34)} {iso(b)}\n"
+                return cp("".join(seen[i] for i in argv[5:]))
+            raise AssertionError(argv)
         return mock.patch.object(reflect, "run", side_effect=run)
 
-    def test_old_unused_images_only(self):
+    def test_idle_means_arrived_long_ago_and_unused(self):
         images = [
-            ("aaa", "postgres:13", stamp(400), "374MB"),      # old, unused
-            ("bbb", "node:16", stamp(200), "1.1GB"),          # old, unused
-            ("ccc", "nginx:latest", stamp(300), "142MB"),     # old but a container uses it
-            ("ddd", "myapp:dev", stamp(5), "800MB"),          # unused but new
+            ("sha256:a", "postgres:13", "374MB", 400, 900),     # here 400 days, unused
+            ("sha256:b", "node:16", "1.1GB", 200, 300),         # here 200 days, unused
+            ("sha256:b", "mynode:old", "1.1GB", 200, 300),      # the same image under a second name
+            ("sha256:c", "nginx:latest", "142MB", 300, 300),    # a stopped container still uses it
+            ("sha256:d", "busybox:1.31", "2MB", 1, 2377),       # built in 2020, pulled yesterday: not idle
+            ("sha256:e", "old:none", "50MB", None, 500),        # no tag time: fall back to build time
         ]
-        with self.fake(images, ["nginx:latest"]):
+        with self.fake(images, {"c1": "sha256:c"}):
             [n] = reflect._docker_notes()
-        self.assertEqual(n.title, "2 docker images nothing uses")
-        self.assertAlmostEqual(n.size / 1024**2, 374 + 1.1 * 1024, delta=1)
-        self.assertIn("400 days old: postgres:13, node:16", n.detail)
-        self.assertEqual(n.hint, 'docker image prune -a --filter "until=2160h"')
+        self.assertEqual(n.title, "3 docker images nothing uses")   # b counts once
+        self.assertAlmostEqual(n.size / 1024**2, 374 + 1.1 * 1024 + 50, delta=1)
+        self.assertIn("the newest arrived 200 days ago", n.detail)
+        self.assertEqual(n.hint, "docker image rm old:none postgres:13 mynode:old node:16")
 
     def test_docker_not_reachable(self):
         with mock.patch.object(reflect, "run", return_value=cp("", rc=1)):
+            self.assertEqual(reflect._docker_notes(), [])
+
+    def test_no_images(self):
+        with self.fake([], {}):
             self.assertEqual(reflect._docker_notes(), [])
 
 

@@ -222,6 +222,9 @@ def _dev_caches() -> Target:
 
 COLLECTORS = [_apt_cache, _autoremove, _journal, _snaps, _snap_unused, _flatpak_unused, _orphan_headers,
               _docker, _crash, _rotated_logs, _dev_caches]
+# the same, by name, without asking the system anything (shell completion, man page)
+TARGET_IDS = ["apt-cache", "autoremove", "journal", "snap", "snap-unused", "flatpak-unused", "orphan-headers",
+              "docker", "crash", "oldlogs", "dev-caches"]
 
 
 def targets() -> list[Target]:

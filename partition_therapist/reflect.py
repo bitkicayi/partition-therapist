@@ -6,6 +6,7 @@ therapist only points at them.
 """
 from __future__ import annotations
 
+import calendar
 import hashlib
 import os
 import re
@@ -367,36 +368,52 @@ def _log_notes(home) -> list[Note]:
     return out
 
 
+def _ts(js: str) -> float | None:
+    """A docker timestamp as JSON ("2026-12-06T04:38:00.83Z") to epoch; docker's zero time is None."""
+    v = js.strip().strip('"')
+    if not v or v.startswith("0001-"):
+        return None
+    try:
+        return calendar.timegm(time.strptime(v[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return None
+
+
 def _docker_notes() -> list[Note]:
+    """Images no container uses (not even a stopped one) that arrived on this machine over
+    IMAGE_IDLE_DAYS ago. Arrived, not built: a 2020 image pulled yesterday is not idle,
+    and docker's own `prune --filter until=` agrees (it reads the tag time too)."""
     if not have("docker"):
         return []
-    imgs = run(["docker", "image", "ls", "--format", "{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.CreatedAt}}\t{{.Size}}"])
-    if imgs.returncode != 0:
+    ls = run(["docker", "image", "ls", "--no-trunc", "--format", "{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.Size}}"])
+    if ls.returncode != 0:
         return []
-    used = set(run(["docker", "ps", "-a", "--format", "{{.Image}}"]).stdout.split())
-    now, idle, total = time.time(), [], 0
-    for ln in imgs.stdout.splitlines():
-        cols = ln.split("\t")
-        if len(cols) != 4:
+    rows = [ln.split("\t") for ln in ls.stdout.splitlines() if ln.count("\t") == 2]
+    if not rows:
+        return []
+    cids = run(["docker", "ps", "-aq"]).stdout.split()
+    used = set(run(["docker", "container", "inspect", "--format", "{{.Image}}", *cids]).stdout.split()) if cids else set()
+    arrived = {}
+    for ln in run(["docker", "image", "inspect", "--format", "{{.Id}} {{json .Metadata.LastTagTime}} {{json .Created}}",
+                   *sorted({r[0] for r in rows})]).stdout.splitlines():
+        parts = ln.split(" ")
+        if len(parts) == 3:
+            arrived[parts[0]] = _ts(parts[1]) or _ts(parts[2])
+    now, idle, sizes = time.time(), [], {}
+    for iid, ref, size in rows:
+        if iid in used or arrived.get(iid) is None:
             continue
-        iid, ref, created, size = cols
-        if ref in used or iid in used or ref.split(":")[0] in used:
-            continue
-        try:
-            t = time.mktime(time.strptime(created[:19], "%Y-%m-%d %H:%M:%S"))
-        except ValueError:
-            continue
-        days = int((now - t) // 86400)
+        days = int((now - arrived[iid]) // 86400)
         if days >= IMAGE_IDLE_DAYS:
-            idle.append((ref, days))
-            total += parse_size(size)
+            idle.append((iid if ref == "<none>:<none>" else ref, days))
+            sizes[iid] = parse_size(size)     # one image under two tags is still one image
     if not idle:
         return []
-    idle.sort(key=lambda x: -x[1])
+    idle.sort(key=lambda x: (-x[1], x[0]))
     names = ", ".join(r for r, _d in idle[:3]) + (" …" if len(idle) > 3 else "")
-    return [Note("docker", _("r_docker", n=len(idle)), total,
-                 _("r_docker_detail", oldest=idle[0][1], names=names),
-                 f'docker image prune -a --filter "until={IMAGE_IDLE_DAYS * 24}h"')]
+    return [Note("docker", _("r_docker", n=len(sizes)), sum(sizes.values()),
+                 _("r_docker_detail", days=min(d for _r, d in idle), names=names),
+                 "docker image rm " + " ".join(shlex.quote(r) for r, _d in idle))]
 
 
 def notes() -> list[Note]:
