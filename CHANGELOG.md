@@ -2,6 +2,10 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## unreleased
+
+- `clean --apply` says how it went after each target: "✓ rotated old logs: done (~16.9M)", with where the record is kept, or a red ✖ when a step fails. it used to just hand the prompt back and let you wonder.
+
 ## 0.5.0
 
 - `therapist help`, and `help clean` for one command up close. the help has examples now, and a last word.

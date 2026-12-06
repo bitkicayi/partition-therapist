@@ -242,7 +242,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 115 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 117 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

@@ -197,7 +197,13 @@ def cmd_clean(a) -> int:
         if not a.yes and not confirm("\n" + _("clean_ask", name=t.name, size=human(t.size))):
             continue
         common.log(f"CLEAN {t.id} est={t.size}")
-        ok &= common.execute(t.steps)
+        done = common.execute(t.steps)
+        ok &= done
+        kw = dict(name=t.name, size=human(t.size), log=common.log_path())
+        if not done:
+            print(c("\n" + _("clean_failed", **kw), "red"))
+        else:
+            print(c("\n" + _("clean_done_demo" if common.DEMO else "clean_done", **kw), "green"))
     return 0 if ok else 1
 
 
