@@ -192,19 +192,34 @@ def cmd_clean(a) -> int:
     # dev-caches lives in your home and works without sudo; everything else needs root
     if any(t.needs_root for t in chosen) and not need_root(_("what_clean")):
         return 1
-    ok = True
+    ok, freed, ran = True, 0, 0
     for t in chosen:
         if not a.yes and not confirm("\n" + _("clean_ask", name=t.name, size=human(t.size))):
             continue
         common.log(f"CLEAN {t.id} est={t.size}")
+        before = _free_space()
         done = common.execute(t.steps)
         ok &= done
-        kw = dict(name=t.name, size=human(t.size), log=common.log_path())
+        got = max(0, _free_space() - before)
+        freed, ran = freed + got, ran + 1
+        if not common.DEMO:
+            common.log(f"FREED {t.id} {got}")
+        kw = dict(name=t.name, size=human(t.size), log=common.log_path(), freed=human(got))
         if not done:
             print(c("\n" + _("clean_failed", **kw), "red"))
         else:
             print(c("\n" + _("clean_done_demo" if common.DEMO else "clean_done", **kw), "green"))
+    if ran > 1 and not common.DEMO:
+        print(c("\n" + _("clean_freed_total", freed=human(freed)), "bold"))
     return 0 if ok else 1
+
+
+def _free_space() -> int:
+    """What df would call available, summed over real filesystems. The estimate's honest twin."""
+    try:
+        return sum(f["avail"] for f in status.filesystems())
+    except Exception:  # measuring must never break cleaning
+        return 0
 
 
 def cmd_grow(a) -> int:

@@ -226,7 +226,7 @@ command names, target ids and json keys stay english in both, so scripts don't h
 
 **the docker estimate was wrong.** docker's reclaimable numbers are estimates, and so is ours. it's labeled as one.
 
-**`clean` freed less than it said.** estimates count files, the disk counts blocks, and snapd sometimes keeps a revision until it's done updating. try again after it's finished.
+**`clean` freed less than it said.** estimates count files, the disk counts blocks, and snapd sometimes keeps a revision until it's done updating. it tells you both numbers after each target now, the guess and what `df` saw, so at least the disappointment is itemized. try again after snapd is done.
 
 this is still a weekend project, not a replacement for backups. back up first. the therapist would.
 
@@ -242,7 +242,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 117 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 118 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)
