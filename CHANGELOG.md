@@ -2,7 +2,7 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## 0.4.0 (unreleased)
+## 0.4.0
 
 - `watch`: a daily diary of how full each filesystem is, and the trend read out of it. "full in ~6 days (around 2026-12-12)". exits 1 when something fills up within `--days`, for whoever is watching the watcher. a cleanup starts a new trend instead of ruining the old one.
 - a systemd timer for the diary (`partition-therapist-watch.timer`), shipped disabled, sandboxed, once a day. `status` and the tui warn when a filesystem is 30 days from full, and call it critical at 7.
