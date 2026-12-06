@@ -13,10 +13,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: the only dependency is for the linter
+      - name: the linter, and two shells to check the completions in
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-pyflakes
+          sudo apt-get install -y --no-install-recommends python3-pyflakes zsh fish
       - name: lint
         run: make lint
       - name: test
@@ -53,7 +53,7 @@ jobs:
       - name: the same tiny dependency, debian flavoured
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends make python3 python3-pyflakes
+          apt-get install -y --no-install-recommends make python3 python3-pyflakes zsh fish
       - name: lint
         run: make lint
       - name: test

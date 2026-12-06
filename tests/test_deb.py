@@ -49,6 +49,10 @@ class DebTest(unittest.TestCase):
         comp = "/usr/share/bash-completion/completions"
         self.assertEqual(rows[f"{comp}/partition-therapist"], "-rw-r--r--")
         self.assertTrue(rows[f"{comp}/therapist"].startswith("l"))
+        self.assertEqual(rows["/usr/share/zsh/vendor-completions/_partition-therapist"], "-rw-r--r--")
+        fish = "/usr/share/fish/vendor_completions.d"
+        self.assertEqual(rows[f"{fish}/partition-therapist.fish"], "-rw-r--r--")
+        self.assertTrue(rows[f"{fish}/therapist.fish"].startswith("l"))
 
     def test_timer_ships_disabled_and_points_at_usr_bin(self):
         with tempfile.TemporaryDirectory() as d:

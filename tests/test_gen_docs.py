@@ -91,5 +91,79 @@ class CompletionTest(unittest.TestCase):
         self.assertEqual(sorted(self.complete("usage", "pa")), ["packaging", "partition_therapist"])
 
 
+def _filter(words, cur):
+    return sorted(w for w in words if w.startswith(cur))
+
+
+@unittest.skipUnless(shutil.which("zsh"), "no zsh")
+class ZshTest(unittest.TestCase):
+    """zsh's own machinery needs a terminal; its helpers are stubbed and the logic is run for real."""
+    STUBS = (r'_describe() { local n=${@[-1]}; print -l -- ${${(P)n}%%:*} }; '
+             r'compadd() { while [[ $1 == -* && $1 != -- ]]; do shift; done; [[ $1 == -- ]] && shift; '
+             r'print -l -- "$@" }; _files() { print -- "_files $*" }; ')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.script = os.path.join(cls.tmp.name, "_partition-therapist")
+        with open(cls.script, "w") as f:
+            f.write(gen_docs.zsh_completion())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def complete(self, *words):
+        cur = words[-1]
+        probe = self.STUBS + 'words=(therapist "${@:2}"); CURRENT=${#words}; PREFIX=$words[-1]; source "$1"'
+        r = subprocess.run(["zsh", "-f", "-c", probe, "-", self.script, *words], capture_output=True, text=True)
+        self.assertEqual(r.stderr, "")
+        return _filter(r.stdout.split(), cur) if not r.stdout.startswith("_files") else r.stdout.split()
+
+    def test_syntax(self):
+        self.assertEqual(subprocess.run(["zsh", "-n", self.script]).returncode, 0)
+
+    def test_commands_targets_and_numbers(self):
+        self.assertEqual(self.complete("cl"), ["clean"])
+        self.assertEqual(self.complete("--lang", ""), ["en", "tr"])
+        self.assertEqual(self.complete("--lang", "tr", "gr"), ["grow"])
+        self.assertEqual(self.complete("clean", "sn"), ["snap", "snap-unused"])
+        self.assertEqual(self.complete("watch", "--r"), ["--record"])
+        self.assertEqual(self.complete("watch", "--days", ""), [])
+        self.assertEqual(self.complete("watch", "--prom", ""), ["_files"])
+        self.assertEqual(self.complete("usage", ""), ["_files", "-/"])
+
+
+@unittest.skipUnless(shutil.which("fish"), "no fish")
+class FishTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.script = os.path.join(cls.tmp.name, "partition-therapist.fish")
+        with open(cls.script, "w") as f:
+            f.write(gen_docs.fish_completion())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def complete(self, line):
+        r = subprocess.run(["fish", "--no-config", "-c", 'source $argv[1]; complete -C"$argv[2]"', self.script, line],
+                           capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(r.stderr, "")
+        return sorted(ln.split("\t")[0] for ln in r.stdout.splitlines() if ln)
+
+    def test_syntax(self):
+        self.assertEqual(subprocess.run(["fish", "--no-execute", self.script]).returncode, 0)
+
+    def test_both_names_and_the_usual_suspects(self):
+        self.assertEqual(self.complete("therapist cl"), ["clean"])
+        self.assertEqual(self.complete("partition-therapist cl"), ["clean"])
+        self.assertEqual(self.complete("therapist --lang "), ["en", "tr"])
+        self.assertEqual(self.complete("therapist clean sn"), ["snap", "snap-unused"])
+        self.assertEqual(self.complete("therapist watch --r"), ["--record"])
+        self.assertEqual(self.complete("therapist watch --prom READ"), ["README.md"])
+
+
 if __name__ == "__main__":
     unittest.main()

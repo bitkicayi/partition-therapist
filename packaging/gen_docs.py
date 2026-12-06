@@ -3,6 +3,8 @@
     python3 packaging/gen_docs.py man en      > partition-therapist.8
     python3 packaging/gen_docs.py man tr      > partition-therapist.tr.8
     python3 packaging/gen_docs.py completion  > partition-therapist.bash
+    python3 packaging/gen_docs.py completion zsh   > _partition-therapist
+    python3 packaging/gen_docs.py completion fish  > partition-therapist.fish
 """
 from __future__ import annotations
 
@@ -188,10 +190,106 @@ complete -F _partition_therapist partition-therapist therapist
 """
 
 
+def _opts(p):
+    """(flags, help, kind) per option of a subcommand; kind is flag, number or file."""
+    out = []
+    for a in p._actions:
+        if not a.option_strings or set(a.option_strings) & {"-h", "--help"}:
+            continue
+        kind = "flag" if a.nargs == 0 else "file" if a.metavar == "FILE" else "lang" if a.choices else "number"
+        out.append((a.option_strings, (a.help or "").replace("%%", "%"), kind))
+    return out
+
+
+def _sq(text: str) -> str:
+    """single-quoted, the posix way; zsh and fish (3.x) both read 'it'\\''s' as it's"""
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def zsh_completion() -> str:
+    _ap, cmds, helps = _parser("en")
+    esc = lambda t: t.replace("\\", "\\\\").replace(":", "\\:")  # noqa: E731
+    L = ["#compdef partition-therapist therapist",
+         f"# zsh completion for partition-therapist {__version__}.",
+         "# generated from the argument parser by packaging/gen_docs.py; edit that, not this.",
+         "_partition_therapist() {",
+         "    local -a commands opts targets",
+         "    commands=(" + " ".join(_sq(f"{n}:{esc(helps.get(n) or '')}") for n in cmds) + ")",
+         "    targets=(" + " ".join(TARGET_IDS) + ")",
+         '    local cmd="" i prev="${words[CURRENT-1]}"',
+         "    for (( i = 2; i < CURRENT; i++ )); do",
+         '        case "${words[i]}" in',
+         "            --lang) (( i++ )) ;;",
+         "            -*) ;;",
+         '            *) cmd="${words[i]}"; break ;;',
+         "        esac",
+         "    done",
+         f"    if [[ $prev == --lang ]]; then compadd -- {' '.join(i18n.LANGS)}; return; fi",
+         "    if [[ -z $cmd ]]; then",
+         "        if [[ $PREFIX == -* ]]; then compadd -- --lang --demo --version --help",
+         "        else _describe command commands; fi",
+         "        return",
+         "    fi",
+         '    case "$cmd" in']
+    for name, p in cmds.items():
+        o = _opts(p)
+        values = [f for flags, _h, k in o if k == "number" for f in flags]
+        files = [f for flags, _h, k in o if k == "file" for f in flags]
+        L.append(f"        {name})")
+        if files:
+            L.append(f"            [[ $prev == ({'|'.join(files)}) ]] && {{ _files; return }}")
+        if values:
+            L.append(f"            [[ $prev == ({'|'.join(values)}) ]] && return    # a number goes here")
+        L.append("            opts=(" + " ".join(_sq(f"{f}:{esc(h)}") for flags, h, _k in o for f in flags)
+                 + " '--help:show this help')")
+        rest = {"clean": "_describe target targets", "help": "_describe command commands",
+                "usage": "_files -/"}.get(name)
+        if rest:
+            L.append(f"            if [[ $PREFIX == -* ]]; then _describe option opts; else {rest}; fi")
+        else:
+            L.append("            _describe option opts")
+        L.append("            ;;")
+    L += ["    esac", "}", '_partition_therapist "$@"', ""]
+    return "\n".join(L)
+
+
+def fish_completion() -> str:
+    _ap, cmds, helps = _parser("en")
+    names = " ".join(cmds)
+    L = [f"# fish completion for partition-therapist {__version__}.",
+         "# generated from the argument parser by packaging/gen_docs.py; edit that, not this.",
+         "for prog in partition-therapist therapist",
+         "    complete -c $prog -f",
+         f"    complete -c $prog -l lang -x -a {_sq(' '.join(i18n.LANGS))} -d {_sq(_('h_lang'))}",
+         f"    complete -c $prog -l demo -d {_sq(_('h_demo'))}",
+         f"    complete -c $prog -n {_sq('not __fish_seen_subcommand_from ' + names)} -l version -d {_sq(_('h_version'))}"]
+    for name in cmds:
+        L.append(f"    complete -c $prog -n {_sq('not __fish_seen_subcommand_from ' + names)} -a {name} "
+                 f"-d {_sq(helps.get(name) or '')}")
+    for name, p in cmds.items():
+        cond = _sq("__fish_seen_subcommand_from " + name)
+        for flags, h, kind in _opts(p):
+            if flags == ["--lang"] or flags == ["--demo"]:
+                continue
+            spec = " ".join(f"-l {f[2:]}" if f.startswith("--") else f"-s {f[1:]}" for f in flags)
+            arg = {"flag": "", "number": " -x", "file": " -r -F", "lang": " -x"}[kind]
+            L.append(f"    complete -c $prog -n {cond} {spec}{arg} -d {_sq(h)}")
+        if name == "clean":
+            L.append(f"    complete -c $prog -n {cond} -a {_sq(' '.join(TARGET_IDS))}")
+        if name == "help":
+            L.append(f"    complete -c $prog -n {cond} -a {_sq(' '.join(n for n in cmds if n != 'help'))}")
+        if name == "usage":
+            L.append(f"    complete -c $prog -n {cond} -a '(__fish_complete_directories)'")
+    L += ["end", ""]
+    return "\n".join(L)
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "man" and sys.argv[2] in i18n.LANGS:
         sys.stdout.write(man(sys.argv[2]))
     elif len(sys.argv) == 2 and sys.argv[1] == "completion":
         sys.stdout.write(completion())
+    elif len(sys.argv) == 3 and sys.argv[1] == "completion" and sys.argv[2] in ("bash", "zsh", "fish"):
+        sys.stdout.write({"bash": completion, "zsh": zsh_completion, "fish": fish_completion}[sys.argv[2]]())
     else:
         sys.exit(__doc__)

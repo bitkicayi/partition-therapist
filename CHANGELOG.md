@@ -8,6 +8,7 @@ the patient's file. strictly confidential, except it's on github.
 - next to the estimate, it now says what the disk itself saw: free space before and after each target, and a total at the end. the log keeps the real number too.
 - `status` gets the tui's trend arrows as a column of its own, and `status --json` carries the whole forecast. without a diary the column stays away.
 - `watch --prom FILE` writes metrics for node_exporter's textfile collector: filesystems, growth per day, days until full, raid state. written atomically, no port opened, opt-in through a two-line systemd drop-in (the readme has it). smart stays out, so sleeping disks stay asleep.
+- tab completion for zsh and fish too, from the same parser as the bash one. fish shows what each command and option does.
 
 ## 0.5.0
 

@@ -39,7 +39,7 @@ pipx install git+https://github.com/bitkicayi/partition-therapist.git
 
 either way it's python (3.10 or newer) and the standard library, which all three already have. debian has no snap, so the snap targets politely sit this one out.
 you get `partition-therapist` and its short name, `therapist`. follow-up sessions don't update themselves; `therapist --version` tells you which one you're seeing.
-the `.deb` and `make install` also leave a man page (`man therapist`, in turkish too) and tab completion for commands, options and `clean` targets (new shells only). both are written from the same argument parser as `--help`, so the three can't tell different stories.
+the `.deb` and `make install` also leave a man page (`man therapist`, in turkish too) and tab completion for commands, options and `clean` targets, in bash, zsh and fish (new shells only). both are written from the same argument parser as `--help`, so the three can't tell different stories.
 
 two optional friends, only for the parts that need them:
 
@@ -260,7 +260,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 128 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 132 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

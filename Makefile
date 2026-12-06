@@ -6,6 +6,8 @@ UNITS := $(DESTDIR)$(PREFIX)/lib/systemd/system
 UNIT_FILES := partition-therapist-watch.service partition-therapist-watch.timer
 MAN := $(DESTDIR)$(PREFIX)/share/man
 COMP := $(DESTDIR)$(PREFIX)/share/bash-completion/completions
+ZSH := $(DESTDIR)$(PREFIX)/share/zsh/site-functions
+FISH := $(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d
 MANS := man8/partition-therapist.8.gz man8/therapist.8.gz tr/man8/partition-therapist.8.gz tr/man8/therapist.8.gz
 # -B: sudo make install should not leave root-owned __pycache__ in your clone
 GEN := python3 -B packaging/gen_docs.py
@@ -32,6 +34,11 @@ install:
 	$(GEN) completion > $(COMP)/partition-therapist
 	chmod 644 $(COMP)/partition-therapist
 	ln -sf partition-therapist $(COMP)/therapist
+	install -d $(ZSH) $(FISH)
+	$(GEN) completion zsh > $(ZSH)/_partition-therapist
+	$(GEN) completion fish > $(FISH)/partition-therapist.fish
+	chmod 644 $(ZSH)/_partition-therapist $(FISH)/partition-therapist.fish
+	ln -sf partition-therapist.fish $(FISH)/therapist.fish
 # removes only the files it installed, one by one. no rm -rf on a variable.
 uninstall:
 	rm -f $(addprefix $(LIB)/partition_therapist/,$(MODULES))
@@ -42,6 +49,7 @@ uninstall:
 	@if [ -z "$(DESTDIR)" ] && [ -d /run/systemd/system ]; then systemctl disable --now partition-therapist-watch.timer >/dev/null 2>&1 || true; fi
 	rm -f $(addprefix $(UNITS)/,$(UNIT_FILES))
 	rm -f $(addprefix $(MAN)/,$(MANS)) $(COMP)/partition-therapist $(COMP)/therapist
+	rm -f $(ZSH)/_partition-therapist $(FISH)/partition-therapist.fish $(FISH)/therapist.fish
 	@if [ -z "$(DESTDIR)" ] && [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 test:
 	python3 -m unittest discover -s tests -t . -v
