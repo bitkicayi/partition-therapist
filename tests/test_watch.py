@@ -150,6 +150,27 @@ class CliTest(unittest.TestCase):
     def test_status_warns_about_the_trend(self):
         self.assertIn("/ fills up in ~", run_cli("--demo", "status").stdout)
 
+    def test_status_has_a_trend_column(self):
+        out = run_cli("--demo", "status").stdout
+        self.assertIn("TREND", out)
+        self.assertRegex(out, r"/ +ext4 .* ↗ 6 days")
+        self.assertIn("↗ 6 gün", run_cli("--demo", "status", lang="tr").stdout)
+        data = json.loads(run_cli("--demo", "status", "--json").stdout)
+        self.assertEqual(next(r for r in data["forecast"] if r["target"] == "/")["trend"], "filling")
+
+    def test_no_diary_no_column(self):
+        import io
+        from contextlib import redirect_stdout
+        from partition_therapist import cli
+        out = io.StringIO()
+        with mock.patch.object(status, "filesystems", return_value=[dict(fs("/", G, 2 * G), fstype="ext4",
+                               readonly=False, inode_pct=1.0)]), \
+             mock.patch.object(status, "block_devices", return_value=[]), \
+             mock.patch.object(status, "raid_arrays", return_value=[]), \
+             mock.patch.object(watch, "history", return_value=[]), redirect_stdout(out):
+            cli.main(["--lang", "en", "status"])
+        self.assertNotIn("TREND", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

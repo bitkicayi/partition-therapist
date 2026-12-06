@@ -159,7 +159,7 @@ some things take up a lot of space and still aren't the therapist's call. a venv
 ## keeping a diary (`watch`)
 
 one visit says how full the disk is. it takes a few visits to say how fast.
-`watch --record` writes one line a day to `/var/lib/partition-therapist/history.jsonl`: how much each filesystem uses. `watch` draws a straight line through the last 30 days and tells you when it hits the ceiling. `status` (and the tui) warn when that is within 30 days, and call it critical within 7. the tui's status tab also puts an arrow next to each filesystem: `↗ 6 days`, `→`, or `↘` for the ones losing weight.
+`watch --record` writes one line a day to `/var/lib/partition-therapist/history.jsonl`: how much each filesystem uses. `watch` draws a straight line through the last 30 days and tells you when it hits the ceiling. `status` (and the tui) warn when that is within 30 days, and call it critical within 7. `status` and the tui also put an arrow next to each filesystem: `↗ 6 days`, `→`, or `↘` for the ones losing weight. no diary, no column.
 
 ```bash
 sudo systemctl enable --now partition-therapist-watch.timer   # once. it ships disabled: the diary is your call
@@ -242,7 +242,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 118 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 120 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

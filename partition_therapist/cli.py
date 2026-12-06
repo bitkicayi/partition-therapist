@@ -64,21 +64,23 @@ def cmd_status(a) -> int:
     fss = status.filesystems()
     devs = status.block_devices()
     arrays = status.raid_arrays()
-    warns = status.warnings(fss, arrays=arrays) + watch.current_warnings(fss)
+    fc = watch.current_forecast(fss)
+    trend = {r["target"]: r for r in fc if r["trend"] != "unknown"}
+    warns = status.warnings(fss, arrays=arrays) + watch.warnings(fc)
     rc = 1 if any(w[0] == "crit" for w in warns) else 0
     if a.json:
-        dump({"filesystems": fss, "devices": devs, "raid": arrays, "warnings": warns})
+        dump({"filesystems": fss, "devices": devs, "raid": arrays, "warnings": warns, "forecast": fc})
         return rc
 
     print(c(_("fs_title"), "bold"))
     print(f"  {_('col_mount'):<22} {_('col_type'):<6} {_('col_size'):>7} {_('col_used'):>10} "
-          f"{_('col_avail'):>7}  {_('col_use'):<27} {_('col_inode'):>6}")
+          f"{_('col_avail'):>7}  {_('col_use'):<27} {_('col_inode'):>6}" + (f"  {_('col_trend')}" if trend else ""))
     for f in fss:
         ino = f"{f['inode_pct']:.0f}%" if f["inode_pct"] is not None else "-"
         ro = c(" ro", "dim") if f["readonly"] else ""
         print(f"  {f['target']:<22} {f['fstype']:<6} {human(f['size']):>7} {human(f['used']):>10} "
               f"{human(f['avail']):>7}  {bar(f['use_pct'])} {f['use_pct']:>5.1f}% "
-              f"{c(f'{ino:>6}', pct_color(f['inode_pct']))}{ro}")
+              f"{c(f'{ino:>6}', pct_color(f['inode_pct']))}{_trend_cell(trend.get(f['target'])) if trend else ''}{ro}")
 
     print(c("\n" + _("dev_title"), "bold"))
     for depth, d in status.flatten(devs):
@@ -212,6 +214,17 @@ def cmd_clean(a) -> int:
     if ran > 1 and not common.DEMO:
         print(c("\n" + _("clean_freed_total", freed=human(freed)), "bold"))
     return 0 if ok else 1
+
+
+def _trend_cell(r) -> str:
+    if not r:
+        return ""
+    col = "dim"
+    if r["trend"] == "filling":
+        col = "red" if r["days"] <= watch.CRIT_DAYS else "yellow" if r["days"] <= watch.WARN_DAYS else "dim"
+    elif r["trend"] == "shrinking":
+        col = "green"
+    return "  " + c(watch.arrow(r), col)
 
 
 def _free_space() -> int:

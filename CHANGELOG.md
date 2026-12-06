@@ -6,6 +6,7 @@ the patient's file. strictly confidential, except it's on github.
 
 - `clean --apply` says how it went after each target: "✓ rotated old logs: done (~16.9M)", with where the record is kept, or a red ✖ when a step fails. it used to just hand the prompt back and let you wonder.
 - next to the estimate, it now says what the disk itself saw: free space before and after each target, and a total at the end. the log keeps the real number too.
+- `status` gets the tui's trend arrows as a column of its own, and `status --json` carries the whole forecast. without a diary the column stays away.
 
 ## 0.5.0
 
