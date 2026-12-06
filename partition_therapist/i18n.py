@@ -42,6 +42,23 @@ def _(key: str, **kw) -> str:
     return s.format(**kw) if kw else s
 
 
+# argparse's own words, for --lang tr. keys are argparse's english strings (python 3.10 to 3.14).
+ARGPARSE_TR = {
+    "usage: ": "kullanım: ",
+    "positional arguments": "argümanlar",
+    "options": "seçenekler",
+    "show this help message and exit": "bu yardımı göster ve çık",
+    "%(prog)s: error: %(message)s\n": "%(prog)s: hata: %(message)s\n",
+    "invalid choice: %(value)r (choose from %(choices)s)": "geçersiz seçim: %(value)r (seçenekler: %(choices)s)",
+    "invalid choice: %(value)r, maybe you meant %(closest)r? ": "geçersiz seçim: %(value)r, %(closest)r mı demek istedin? ",
+    "the following arguments are required: %s": "şu argümanlar gerekli: %s",
+    "unrecognized arguments: %s": "tanınmayan argümanlar: %s",
+    "expected one argument": "bir değer bekleniyordu",
+    "invalid %(type)s value: %(value)r": "geçersiz değer: %(value)r (sayı bekleniyordu)",
+    "argument %(argument_name)s: %(message)s": "%(argument_name)s: %(message)s",
+    "ambiguous option: %(option)s could match %(matches)s": "belirsiz seçenek: %(option)s, şunlardan biri olabilir: %(matches)s",
+}
+
 MSG: dict[str, tuple[str, str]] = {
     # ---- general
     "app_desc": ("disk management for ubuntu 22.04/24.04 and debian 12 servers. it listens. it cleans. it never judges.",
@@ -79,6 +96,40 @@ MSG: dict[str, tuple[str, str]] = {
                  "defterin bugünkü sayfasını yaz (zamanlayıcı ya da cron için)"),
     "h_watch_days": ("exit 1 if something fills up within N days (default 14)",
                      "N gün içinde dolacak bir şey varsa 1 ile çık (varsayılan 14)"),
+    "h_help": ("this page, or one command up close", "bu sayfa, ya da tek bir komut yakından"),
+    "help_metavar": ("COMMAND", "KOMUT"),
+    "help_ex": ("that's a different kind of therapist. this one only does disks.\n"
+                "(but if it helps: it's not you, it's the inode table.)",
+                "o başka bir terapistin alanı. bu sadece disklere bakıyor.\n"
+                "(ama işe yarayacaksa: sorun sende değil, inode tablosunda.)"),
+    "h_version": ("which therapist you're seeing", "hangi terapistle görüştüğün"),
+    "help_commands": ("commands", "komutlar"),
+    "help_unknown": ("no such session: {cmd}. there are: {cmds}", "böyle bir seans yok: {cmd}. olanlar: {cmds}"),
+    "help_epilog": ("""examples:
+  therapist                      the tui, when you're at a terminal
+  therapist status               how is everyone feeling
+  therapist clean -v             what it could let go of. this only looks
+  sudo therapist clean --apply   letting go, with consent, one target at a time
+  sudo therapist grow            the part of itself it never knew it had
+  therapist reflect              what it thinks you should think about
+  therapist watch                how fast things are getting worse
+  therapist help clean           more about one of them
+  therapist --demo               a made-up patient, for trying it out
+
+it never shrinks anything, including you. it won't text your ex either,
+no matter how much space that would free up.""", """örnekler:
+  therapist                      terminaldeysen tui açılır
+  therapist status               herkes nasıl hissediyor
+  therapist clean -v             nelerden vazgeçebilir. sadece bakar
+  sudo therapist clean --apply   rızayla, hedef hedef vazgeçmek
+  sudo therapist grow            kendisinde olduğunu bilmediği kısım
+  therapist reflect              üzerine düşünmen gerektiğini düşündükleri
+  therapist watch                işler ne hızla kötüye gidiyor
+  therapist help clean           bunlardan biri hakkında daha fazlası
+  therapist --demo               denemek için uydurma bir hasta
+
+hiçbir şeyi küçültmez, seni de. eski sevgiline de mesaj atmaz,
+ne kadar yer açılacak olsa bile."""),
     "h_tui": ("interactive terminal interface", "etkileşimli terminal arayüzü"),
 
     # ---- status

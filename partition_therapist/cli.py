@@ -5,6 +5,7 @@ import argparse
 import json
 import shlex
 import os
+import re
 import sys
 
 from . import __version__, clean, common, grow, health, i18n, reflect, status, usage, watch
@@ -292,19 +293,62 @@ def cmd_tui(_a) -> int:
 
 # ---------------------------------------------------------------- argparse
 
+def cmd_help(a) -> int:
+    if not a.topic:
+        a.root.print_help()
+        return 0
+    if a.topic.lower() in ("ex", "eski", "eskisevgili", "eski-sevgili"):
+        print(_("help_ex"))
+        return 0
+    sub = a.subs.get(a.topic)
+    if sub is None:
+        print(c(_("help_unknown", cmd=a.topic, cmds=", ".join(a.subs)), "red"))
+        return 2
+    sub.print_help()
+    return 0
+
+
+class _Help(argparse.RawDescriptionHelpFormatter):
+    """Lists the commands without argparse's extra "COMMAND" line above them."""
+
+    def _format_action(self, action):
+        text = super()._format_action(action)
+        if isinstance(action, argparse._SubParsersAction):
+            text = text.split("\n", 1)[1]
+        return text
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # python before 3.12 never translates the "argument KOMUT: " prefix; newer ones say "KOMUT: "
+        if i18n.lang() == "tr":
+            message = re.sub(r"^argument ([^:]+): ", r"\1: ", message)
+        super().error(message)
+
+
+def _argparse_speaks(lang: str) -> None:
+    """argparse's own words ("usage:", "options", its errors) come from gettext; give them ours."""
+    table = i18n.ARGPARSE_TR if lang == "tr" else {}
+    argparse._ = lambda s: table.get(s, s)
+
+
 def build_parser() -> argparse.ArgumentParser:
+    _argparse_speaks(i18n.lang())
     # --lang / --demo work before or after the subcommand
-    common_opts = argparse.ArgumentParser(add_help=False)
+    common_opts = _Parser(add_help=False)
     common_opts.add_argument("--lang", choices=i18n.LANGS, default=argparse.SUPPRESS, help=_("h_lang"))
     common_opts.add_argument("--demo", action="store_true", default=argparse.SUPPRESS, help=_("h_demo"))
 
-    ap = argparse.ArgumentParser(prog=PROG, description=_("app_desc"), parents=[common_opts])
-    ap.add_argument("--version", action="version", version=f"{PROG} {__version__}")
-    sub = ap.add_subparsers(dest="cmd")
+    ap = _Parser(prog=PROG, description=_("app_desc"), parents=[common_opts],
+                                 epilog=_("help_epilog"), formatter_class=_Help)
+    ap.add_argument("--version", action="version", version=f"{PROG} {__version__}", help=_("h_version"))
+    sub = ap.add_subparsers(dest="cmd", metavar=_("help_metavar"), title=_("help_commands"))
+    subs: dict[str, argparse.ArgumentParser] = {}
 
     def add(name, help_key, fn):
-        s = sub.add_parser(name, help=_(help_key), parents=[common_opts])
+        s = sub.add_parser(name, help=_(help_key), description=_(help_key), parents=[common_opts])
         s.set_defaults(fn=fn)
+        subs[name] = s
         return s
 
     s = add("status", "h_status", cmd_status)
@@ -339,6 +383,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     add("tui", "h_tui", cmd_tui)
+
+    s = add("help", "h_help", cmd_help)
+    s.add_argument("topic", nargs="?", metavar=_("help_metavar"))
+    s.set_defaults(root=ap, subs=subs)
     return ap
 
 

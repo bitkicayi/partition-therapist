@@ -104,6 +104,9 @@ therapist reflect
 # how fast things are getting worse, from a daily diary. exits 1 if something fills up within --days (14)
 therapist watch
 
+# lost? the help has examples. help clean (or any other) goes into detail
+therapist help
+
 # everything speaks json, for when a robot is the one asking
 therapist status --json | jq '.warnings'
 ```

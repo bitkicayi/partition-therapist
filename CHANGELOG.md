@@ -2,6 +2,11 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## unreleased
+
+- `therapist help`, and `help clean` for one command up close. the help has examples now, and a last word.
+- `--lang tr` reaches argparse too: "kullanım:", "seçenekler:", and its error messages, on every python from 3.10 to 3.14.
+
 ## 0.4.0
 
 - `watch`: a daily diary of how full each filesystem is, and the trend read out of it. "full in ~6 days (around 2026-12-12)". exits 1 when something fills up within `--days`, for whoever is watching the watcher. a cleanup starts a new trend instead of ruining the old one.
