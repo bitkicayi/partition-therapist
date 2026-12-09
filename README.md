@@ -147,6 +147,8 @@ when you've decided, `therapist reflect --apply 2 5` runs those two, showing eac
 | python venvs, `node_modules` | over 300 mb. says whether a lock file sits next to it, and if not, the hint saves the package list before deleting |
 | app caches | brave, chrome, chromium, firefox, spotify, vs code (and its c++ intellisense), slack, discord, claude, thumbnails. over 200 mb. tells you to close the app first if it's running |
 | downloads | files over 100 mb in your downloads folder (the real one, `İndirilenler` included), with their age |
+| downloaded twice | `report.pdf`, `report (1).pdf`, `report(2).pdf`: the same content in your downloads folder more than once, whatever the names say. keeps the one without a number. over 10 mb of copies, all together |
+| forgotten downloads | files nobody opened or changed for a year, together, over 50 mb. to the trash rather than `rm`: a year is long, but not that long |
 | trash | over 100 mb. deleted, but not gone |
 | spare kernels | two or more besides the running one. one spare is a good idea, more is nostalgia |
 | flatpak gpu driver | flatpak apps without the gl extension for your nvidia driver, after a driver update |
@@ -155,7 +157,7 @@ when you've decided, `therapist reflect --apply 2 5` runs those two, showing eac
 | old editor extensions | vs code, vs code server and cursor extension folders their own list no longer points at: updated or uninstalled, still on disk. over 100 mb |
 | old versions | tools that keep every version they ever were (claude code, for now). the one in use stays. over 100 mb |
 | android emulators | an emulator over 1 gb, not started for 90 days |
-| duplicates | files over 50 mb that are byte for byte the same (size, then both ends, then a full hash). keeps the oldest. hard links don't count; deleting one frees nothing |
+| duplicates | files over 50 mb that are byte for byte the same (size, then both ends, then a full hash). keeps the oldest. hard links don't count; deleting one frees nothing. reading them doesn't count as you opening them: access times stay as they were |
 | steam games | over 1 gb, not played for 180 days, or never |
 | big logs | one log over 500 mb, in `/var/log` or a `*.log` in your home. something is shouting; the hint reads its last lines before silencing it |
 | docker images | no container uses them, not even a stopped one, and they arrived over 90 days ago (pulled or tagged here, not built somewhere in 2020). the hint is a plain `docker image rm`: prune keeps a different calendar |

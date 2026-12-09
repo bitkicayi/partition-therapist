@@ -2,6 +2,11 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## unreleased
+
+- two new things `reflect` says about your downloads folder. files downloaded more than once ("report (1).pdf" and friends, judged by content, not by name), together once the copies pass 10 mb; the one without a number stays. and files nobody opened or changed for a year, together once they pass 50 mb, sent to the trash rather than deleted: a year is long, but not that long.
+- reading files to find duplicates no longer updates their access time. the therapist looking at a file is not you opening it, and it used to make every same-sized download look freshly read.
+
 ## 0.7.0
 
 - `reflect` notes are numbered, and `reflect --apply 2 5` runs the ones you pick: each shows its commands and asks first, then says what the disk saw. no numbers: pick from the list. in the tui, `Space` and `a`, like clean. nothing runs by itself, a note whose app is open waits, root notes ask for sudo, home notes refuse to run under it, and nothing outside your home is ever deleted.

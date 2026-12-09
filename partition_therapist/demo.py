@@ -217,6 +217,12 @@ def notes() -> list[Note]:
         Note("docker", _("r_docker", n=4), int(2.3 * G),
              _("r_docker_detail", days=143, names="postgres:13, node:16 …"),
              steps=[["docker", "image", "rm", "postgres:13", "node:16", "redis:6", "mongo:4.4"]]),
+        Note("download-copies", _("r_dl_copies", n=7), int(212 * 1024**2),
+             _("r_dl_copies_detail", dir="~/Downloads", names="syllabus (1).pdf, syllabus (2).pdf, lab-report(1).docx …",
+               kept=4),
+             steps=[["rm", *(f"/home/you/Downloads/{n}" for n in (
+                 "syllabus (1).pdf", "syllabus (2).pdf", "lab-report(1).docx", "photos (1).zip", "photos (2).zip",
+                 "invoice-march (1).pdf", "bootloader(1).bin"))]]),
         Note("duplicate", _("r_dup", name="wedding.mov", n=2), int(3.2 * G),
              _("r_dup_detail", keep="~/Videos/wedding.mov", copies="~/Desktop/wedding (1).mov"),
              steps=[["rm", f"{h}/Desktop/wedding (1).mov"]]),

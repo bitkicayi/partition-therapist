@@ -21,6 +21,9 @@ from .i18n import _
 MIN_ENV = 300 * 1024**2        # venvs / node_modules worth mentioning
 MIN_CACHE = 200 * 1024**2      # app caches worth mentioning
 MIN_DOWNLOAD = 100 * 1024**2
+MIN_DL_COPIES = 10 * 1024**2   # "report (1).pdf" and friends, all together
+MIN_FORGOTTEN = 50 * 1024**2   # downloads nobody opened in a year, all together
+FORGOTTEN_DAYS = 365
 MIN_TRASH = 100 * 1024**2
 SCAN_DEPTH = 6
 MIN_DUP = 50 * 1024**2         # duplicate files smaller than this aren't worth the hashing
@@ -64,6 +67,7 @@ VSCODE_EXT_DIRS = [".vscode/extensions", ".vscode-server/extensions", ".cursor/e
 class Note:
     kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio | pio-cache
                        # | pio-build | build | vscode-ext | old-versions | avd | duplicate | steam | log | docker
+                       # | download-copies | forgotten-downloads
     title: str
     size: int | None
     detail: str
@@ -230,6 +234,79 @@ def _download_notes(home) -> list[Note]:
                             _("r_download_detail", days=_days(e.path), dir=_tilde(d, home)),
                             steps=[["rm", e.path]]))
     return out
+
+
+_COPY_SUFFIX = re.compile(r"(?: ?\(\d+\)| \(copy\)| - copy)(?=\.[^.]+$|$)", re.I)
+
+
+def _top_files(d: str) -> list[os.DirEntry]:
+    try:
+        return [e for e in os.scandir(d) if e.is_file(follow_symlinks=False)]
+    except OSError:
+        return []
+
+
+def _download_copies(d: str) -> tuple[list[str], int]:
+    """The same file downloaded twice or more: "report.pdf", "report (1).pdf", "report(2).pdf".
+    Same content only, whatever the names say. Big ones are already a duplicate note of their own.
+    Returns the extra copies, and how many originals stay."""
+    files = []
+    for e in _top_files(d):
+        try:
+            size = e.stat(follow_symlinks=False).st_size
+        except OSError:
+            continue
+        if 0 < size < MIN_DUP:
+            files.append((e.path, size))
+    extra, pairs = [], []
+    for g in duplicates(files):
+        # keep the one without " (1)" in its name, then the oldest
+        g = sorted(g, key=lambda p: (bool(_COPY_SUFFIX.search(os.path.basename(p))), os.stat(p).st_mtime, p))
+        extra += g[1:]
+        pairs.append((g[0], g[1:]))
+    return extra, len(pairs)
+
+
+def _download_copy_notes(home) -> list[Note]:
+    d = downloads_dir(home)
+    extra, kept = _download_copies(d)
+    size = sum(os.stat(p).st_size for p in extra)
+    if size < MIN_DL_COPIES:
+        return []
+    names = ", ".join(os.path.basename(p) for p in extra[:3]) + (" …" if len(extra) > 3 else "")
+    return [Note("download-copies", _("r_dl_copies", n=len(extra)), size,
+                 _("r_dl_copies_detail", dir=_tilde(d, home), names=names, kept=kept),
+                 steps=[["rm", *extra]])]
+
+
+def _forgotten_download_notes(home) -> list[Note]:
+    """Downloads nobody opened or changed in a year, together. To the trash, not rm: a year is long,
+    but not that long. Big ones already have a note each."""
+    d = downloads_dir(home)
+    now = time.time()
+    copies = set(_download_copies(d)[0])   # the copies note has those; one file, one note
+    old = []
+    for e in _top_files(d):
+        if e.path in copies:
+            continue
+        try:
+            st = e.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        size = st.st_blocks * 512
+        idle = (now - max(st.st_atime, st.st_mtime)) / 86400
+        if idle >= FORGOTTEN_DAYS and size < MIN_DOWNLOAD:
+            old.append((e.path, size, int(idle)))
+    total = sum(s for _p, s, _i in old)
+    if total < MIN_FORGOTTEN:
+        return []
+    old.sort(key=lambda x: -x[2])
+    oldest = old[0]
+    steps = [["gio", "trash", *(p for p, _s, _i in old)]] if have("gio") else [["rm", *(p for p, _s, _i in old)]]
+    return [Note("forgotten-downloads", _("r_forgotten", n=len(old), dir=_tilde(d, home)), total,
+                 _("r_forgotten_detail", oldest=os.path.basename(oldest[0]), days=oldest[2]) + " · "
+                 + _("r_forgotten_trash" if steps[0][0] == "gio" else "r_forgotten_rm"),
+                 steps=steps)]
 
 
 def _trash_notes(home) -> list[Note]:
@@ -434,10 +511,20 @@ def _avd_notes(home) -> list[Note]:
     return out
 
 
+def _open_quietly(path: str):
+    """Read without touching the access time: the therapist reading a file is not you opening it,
+    and "untouched for a year" must stay true after it looked. O_NOATIME only works on your own files."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOATIME", 0))
+    except PermissionError:
+        fd = os.open(path, os.O_RDONLY)
+    return os.fdopen(fd, "rb")
+
+
 def _hash(path: str, head_only: bool = False) -> str | None:
     h = hashlib.sha256()
     try:
-        with open(path, "rb") as f:
+        with _open_quietly(path) as f:
             if head_only:
                 h.update(f.read(1024**2))
                 f.seek(-min(1024**2, os.fstat(f.fileno()).st_size), os.SEEK_END)
@@ -610,7 +697,8 @@ def notes() -> list[Note]:
     venvs, nodes, pios = walk_home(home, big=big, builds=builds)
     out: list[Note] = []
     for fn in (lambda: _env_notes(home, venvs, nodes), lambda: _app_cache_notes(home),
-               lambda: _download_notes(home), lambda: _trash_notes(home), _kernel_notes,
+               lambda: _download_notes(home), lambda: _download_copy_notes(home),
+               lambda: _forgotten_download_notes(home), lambda: _trash_notes(home), _kernel_notes,
                _flatpak_gl_notes, lambda: _platformio_notes(home, pios), lambda: _pio_cache_notes(home),
                lambda: _pio_build_notes(home, pios), lambda: _build_notes(home, builds),
                lambda: _vscode_ext_notes(home), lambda: _old_version_notes(home), lambda: _avd_notes(home),
