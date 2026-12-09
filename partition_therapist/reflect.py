@@ -73,8 +73,9 @@ class Note:
     blocked: str = ""                           # why it can't run right now (an app is open, …)
 
     def __post_init__(self):
-        if not self.hint and self.steps:
-            self.hint = " && ".join(("sudo " if self.root else "") + show(s) for s in self.steps)
+        if not self.hint and self.steps:   # what you would type: sudo only if you aren't root already
+            sudo = "sudo " if self.root and not common.is_root() else ""
+            self.hint = " && ".join(sudo + show(s) for s in self.steps)
 
     def to_dict(self):
         return asdict(self)

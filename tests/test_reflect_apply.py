@@ -144,8 +144,12 @@ class WhyNotTest(Home):
             self.assertEqual(reflect.why_not(self.note(steps=[["apt-get", "purge", "x"]], root=True)), "")
 
     def test_hint_carries_sudo_for_root_steps(self):
-        n = self.note(steps=[["tail", "-n", "20", "/var/log/x"], ["truncate", "-s", "0", "/var/log/x"]], root=True)
-        self.assertEqual(n.hint, "sudo tail -n 20 /var/log/x && sudo truncate -s 0 /var/log/x")
+        steps = [["tail", "-n", "20", "/var/log/x"], ["truncate", "-s", "0", "/var/log/x"]]
+        with mock.patch.object(common, "is_root", return_value=False):
+            self.assertEqual(self.note(steps=steps, root=True).hint,
+                             "sudo tail -n 20 /var/log/x && sudo truncate -s 0 /var/log/x")
+        with mock.patch.object(common, "is_root", return_value=True):     # already root: no sudo to type
+            self.assertEqual(self.note(steps=steps, root=True).hint, "tail -n 20 /var/log/x && truncate -s 0 /var/log/x")
 
 
 class ApplyTest(Home):

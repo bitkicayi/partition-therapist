@@ -106,7 +106,8 @@ class OtherNotesTest(unittest.TestCase):
         named = ("linux-image-6.8.0-1-generic\tinstall ok installed\n"
                  "linux-modules-6.8.0-1-generic\tinstall ok installed\n"
                  "linux-headers-6.8.0-1-generic\tdeinstall ok config-files\n")   # already gone: not purged again
-        with mock.patch.object(reflect, "run", side_effect=[cp(two), cp(named)]):
+        with mock.patch.object(reflect, "run", side_effect=[cp(two), cp(named)]), \
+             mock.patch.object(reflect.common, "is_root", return_value=False):
             ns = reflect._kernel_notes()
         self.assertEqual(ns[0].title, "2 spare kernels")
         self.assertTrue(ns[0].root)

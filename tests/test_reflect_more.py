@@ -98,7 +98,8 @@ def iso(days_ago):
 
 class DockerTest(Base):
     def run(self, result=None):
-        with mock.patch.object(reflect, "have", return_value=True):
+        with mock.patch.object(reflect, "have", return_value=True), \
+             mock.patch.object(reflect.common, "is_root", return_value=False):   # ci's debian container is root
             return super().run(result)
 
     def fake(self, images, containers):
