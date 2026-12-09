@@ -1,8 +1,8 @@
 """Session notes: things worth thinking about, with the reason and the command.
 
-Unlike `clean`, nothing here is ever executed. These are judgement calls (an environment
+Unlike `clean`, nothing here runs by itself. These are judgement calls (an environment
 someone may still need, a browser that is still open, a kernel kept as a fallback), so the
-therapist only points at them.
+therapist points at them, and runs one only when you pick it by number and say yes.
 """
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import calendar
 import hashlib
 import os
 import re
-import shlex
 import time
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
-from .common import du_bytes, have, parse_size, run, user_home
+from . import common
+from .common import Saved, du_bytes, have, parse_size, run, show, user_home
 from .i18n import _
 
 MIN_ENV = 300 * 1024**2        # venvs / node_modules worth mentioning
@@ -26,6 +26,11 @@ SCAN_DEPTH = 6
 MIN_DUP = 50 * 1024**2         # duplicate files smaller than this aren't worth the hashing
 MIN_LOG = 500 * 1024**2
 MIN_GAME = 1024**3
+MIN_BUILD = 100 * 1024**2      # build output worth mentioning
+BUILD_IDLE_DAYS = 30
+MIN_OLD = 100 * 1024**2        # old versions / leftover extensions worth mentioning
+MIN_AVD = 1024**3
+AVD_IDLE_DAYS = 90
 GAME_IDLE_DAYS = 180
 IMAGE_IDLE_DAYS = 90
 LOG_DIR = "/var/log"           # tests point this elsewhere
@@ -46,20 +51,53 @@ APP_CACHES = [
     ("Slack", "slack", [".config/Slack/Cache", ".config/Slack/Code Cache"]),
     ("Discord", "Discord", [".config/discord/Cache", ".config/discord/Code Cache"]),
     ("Claude", "claude", [".config/Claude/Cache", ".config/Claude/Code Cache"]),
+    ("VS Code C++ IntelliSense", "code", [".cache/vscode-cpptools"]),
+    ("Thumbnail", None, [".cache/thumbnails"]),     # nobody runs a thumbnail; it is rebuilt on demand
 ]
+
+# self-updating tools that keep every version they ever were: (name, versions dir, the link to the current one)
+OLD_VERSIONS = [("Claude Code", ".local/share/claude/versions", ".local/bin/claude")]
+VSCODE_EXT_DIRS = [".vscode/extensions", ".vscode-server/extensions", ".cursor/extensions"]
 
 
 @dataclass
 class Note:
-    kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio
-                       # | duplicate | steam | log | docker
+    kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio | pio-cache
+                       # | pio-build | build | vscode-ext | old-versions | avd | duplicate | steam | log | docker
     title: str
     size: int | None
     detail: str
-    hint: str          # a command, shown and never run
+    hint: str = ""     # the steps as one line to copy; written from steps when not given
+    steps: list = field(default_factory=list)   # what --apply runs, after asking
+    root: bool = False                          # needs sudo
+    blocked: str = ""                           # why it can't run right now (an app is open, …)
+
+    def __post_init__(self):
+        if not self.hint and self.steps:
+            self.hint = " && ".join(("sudo " if self.root else "") + show(s) for s in self.steps)
 
     def to_dict(self):
         return asdict(self)
+
+
+def why_not(n: Note) -> str:
+    """Empty if the note can run now, as this user; otherwise the reason, ready to print."""
+    if not n.steps:
+        return _("reflect_no_steps")
+    if n.blocked:
+        return n.blocked
+    if n.root and not common.is_root():
+        return _("reflect_needs_root")
+    if not n.root and common.is_root() and not common.DEMO and os.environ.get("SUDO_USER", "root") != "root":
+        return _("reflect_not_root")   # files would end up owned by root, and gio/steam want your session
+    if not common.DEMO:
+        home = user_home().rstrip("/") + "/"
+        for s in n.steps:
+            if s and s[0] == "rm":
+                for arg in s[1:]:
+                    if not arg.startswith("-") and not (arg.startswith(home) and len(arg) > len(home)):
+                        return _("reflect_unsafe", path=arg)
+    return ""
 
 
 def _days(path: str) -> int:
@@ -73,10 +111,23 @@ def _tilde(path: str, home: str) -> str:
     return "~" + path[len(home):] if path.startswith(home + "/") else path
 
 
-def walk_home(home: str, depth: int = SCAN_DEPTH, big: list | None = None):
+def _is_build(path: str, name: str) -> bool:
+    """Output a build tool makes and can make again: cargo's target/, cmake, meson, flutter, gradle build/."""
+    parent = os.path.dirname(path)
+    if name == "target":
+        return os.path.exists(os.path.join(parent, "Cargo.toml"))
+    if name == "build":
+        return (any(os.path.exists(os.path.join(path, f)) for f in ("CMakeCache.txt", "build.ninja"))
+                or any(os.path.exists(os.path.join(parent, f))
+                       for f in ("pubspec.yaml", "build.gradle", "build.gradle.kts")))
+    return False
+
+
+def walk_home(home: str, depth: int = SCAN_DEPTH, big: list | None = None, builds: list | None = None):
     """Yields (venvs, node_modules dirs, platformio.ini files) under home.
     Hidden directories are skipped, except a hidden venv such as .venv.
-    If `big` is a list, (path, size) of files of at least MIN_DUP bytes are added to it."""
+    If `big` is a list, (path, size) of files of at least MIN_DUP bytes are added to it.
+    If `builds` is a list, build output directories are added to it (and not walked into)."""
     venvs, nodes, pios = [], [], []
     stack = [(home, 0)]
     while stack:
@@ -104,6 +155,8 @@ def walk_home(home: str, depth: int = SCAN_DEPTH, big: list | None = None):
                 venvs.append(e.path)
             elif e.name == "node_modules":
                 nodes.append(e.path)
+            elif builds is not None and e.name in ("target", "build") and _is_build(e.path, e.name):
+                builds.append(e.path)
             elif not e.name.startswith(".") and lvl + 1 < depth:
                 stack.append((e.path, lvl + 1))
     return venvs, nodes, pios
@@ -119,12 +172,12 @@ def _env_notes(home, venvs, nodes) -> list[Note]:
         lock = next((f for f in LOCKS if os.path.exists(os.path.join(parent, f))), None)
         detail = _("r_env_detail", days=_days(path)) + " · " + (
             _("r_env_lock", lock=lock) if lock else _("r_env_nolock"))
-        if key == "r_venv" and not lock:
-            hint = (f"uv pip freeze --python {shlex.quote(path)}/bin/python > "
-                    f"{shlex.quote(parent)}/requirements-lock.txt && rm -rf {shlex.quote(path)}")
-        else:
-            hint = f"rm -rf {shlex.quote(path)}"
-        out.append(Note("env", _(key, path=_tilde(path, home)), size, detail, hint))
+        steps = [["rm", "-rf", path]]
+        if key == "r_venv" and not lock:   # write down what was in it first, so it can come back
+            pip = os.path.join(path, "bin/pip")
+            freeze = [pip, "freeze"] if os.path.exists(pip) else ["uv", "pip", "freeze", "--python", f"{path}/bin/python"]
+            steps.insert(0, Saved(freeze, to=os.path.join(parent, "requirements-lock.txt"), mode=0o644))
+        out.append(Note("env", _(key, path=_tilde(path, home)), size, detail, steps=steps))
     return out
 
 
@@ -139,10 +192,10 @@ def _app_cache_notes(home) -> list[Note]:
         size = sum(du_bytes(d) for d in dirs)
         if size < MIN_CACHE:
             continue
-        running = _running(proc)
-        out.append(Note("app-cache", _("r_app_cache", app=app), size,
-                        _("r_app_running" if running else "r_app_closed", app=app),
-                        "rm -rf " + " ".join(shlex.quote(d) for d in dirs)))
+        running = bool(proc) and _running(proc)
+        detail = _("r_cache_rebuilt") if not proc else _("r_app_running" if running else "r_app_closed", app=app)
+        out.append(Note("app-cache", _("r_app_cache", app=app), size, detail, steps=[["rm", "-rf", *dirs]],
+                        blocked=detail if running else ""))
     return out
 
 
@@ -174,7 +227,7 @@ def _download_notes(home) -> list[Note]:
         if size >= MIN_DOWNLOAD:
             out.append(Note("download", _("r_download", name=e.name), size,
                             _("r_download_detail", days=_days(e.path), dir=_tilde(d, home)),
-                            f"rm {shlex.quote(e.path)}"))
+                            steps=[["rm", e.path]]))
     return out
 
 
@@ -183,7 +236,7 @@ def _trash_notes(home) -> list[Note]:
     size = du_bytes(t) if os.path.isdir(t) else 0
     if size < MIN_TRASH:
         return []
-    return [Note("trash", _("r_trash"), size, _("r_trash_detail"), "gio trash --empty")]
+    return [Note("trash", _("r_trash"), size, _("r_trash_detail"), steps=[["gio", "trash", "--empty"]])]
 
 
 _KVER = re.compile(r"(\d+\.\d+\.\d+-\d+)")
@@ -201,9 +254,13 @@ def _kernel_notes() -> list[Note]:
         return []
     oldest = sorted(p for p, _s in spare)[:-1]
     vers = [m.group(1) for p in oldest if (m := _KVER.search(p))]
+    # every installed package of those versions, by name: image, modules, extra, headers
+    q = run(["dpkg-query", "-W", "-f", "${Package}\t${Status}\n", *(f"linux-*{v}*" for v in vers)])
+    pkgs = sorted({c[0] for ln in q.stdout.splitlines() if len(c := ln.split("\t")) == 2
+                   and c[1].endswith(" installed") and any(v in c[0] for v in vers)})
     return [Note("kernels", _("r_kernels", n=len(spare)), sum(s for _p, s in spare),
                  _("r_kernels_detail", list=", ".join(_KVER.search(p).group(1) for p, _s in spare)),
-                 "sudo apt purge " + " ".join(f"'linux-*{v}*'" for v in vers))]
+                 steps=[["apt-get", "purge", *pkgs]] if pkgs else [], root=True)]
 
 
 def _flatpak_gl_notes() -> list[Note]:
@@ -221,7 +278,7 @@ def _flatpak_gl_notes() -> list[Note]:
     apps = run(["flatpak", "list", "--app", "--columns=application"]).stdout.split()
     if not apps or f"org.freedesktop.Platform.GL.nvidia-{ver.replace('.', '-')}" in listed:
         return []
-    return [Note("flatpak-gl", _("r_flatpak_gl", v=ver), None, _("r_flatpak_gl_detail"), "flatpak update")]
+    return [Note("flatpak-gl", _("r_flatpak_gl", v=ver), None, _("r_flatpak_gl_detail"), steps=[["flatpak", "update"]])]
 
 
 def _platformio_notes(home, pios) -> list[Note]:
@@ -238,12 +295,141 @@ def _platformio_notes(home, pios) -> list[Note]:
                          re.findall(r"^\s*platform\s*=\s*(\S+)", f.read(), re.M)}
         except OSError:
             pass
-    pio = os.path.join(home, ".platformio/penv/bin/pio")
-    pio = pio if os.path.exists(pio) else "pio"
+    pio = _pio(home)
     out = []
     for name in sorted({p.split("@")[0] for p in installed} - used):
         out.append(Note("platformio", _("r_pio", name=name), None, _("r_pio_detail"),
-                        f"{_tilde(pio, home)} pkg uninstall -g -p {name} && {_tilde(pio, home)} system prune -f"))
+                        steps=[[pio, "pkg", "uninstall", "-g", "-p", name], [pio, "system", "prune", "-f"]]))
+    return out
+
+
+def _pio(home: str) -> str:
+    pio = os.path.join(home, ".platformio/penv/bin/pio")
+    return pio if os.path.exists(pio) else "pio"
+
+
+def _newest(path: str) -> float:
+    """The latest mtime of a directory and what is directly inside it: when it was last built into."""
+    t = 0.0
+    try:
+        t = os.stat(path).st_mtime
+        for e in os.scandir(path):
+            try:
+                t = max(t, e.stat(follow_symlinks=False).st_mtime)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return t
+
+
+def _idle_days(path: str) -> int:
+    return int((time.time() - _newest(path)) // 86400)
+
+
+def _pio_cache_notes(home) -> list[Note]:
+    cache = os.path.join(home, ".platformio/.cache")
+    size = du_bytes(cache) if os.path.isdir(cache) else 0
+    if size < MIN_CACHE:
+        return []
+    return [Note("pio-cache", _("r_pio_cache"), size, _("r_pio_cache_detail"),
+                 steps=[[_pio(home), "system", "prune", "-f"]])]
+
+
+def _pio_build_notes(home, pios) -> list[Note]:
+    out = []
+    for ini in sorted(pios):
+        d = os.path.join(os.path.dirname(ini), ".pio")
+        build = os.path.join(d, "build")
+        if not os.path.isdir(d):
+            continue
+        envs = [e.path for e in os.scandir(build) if e.is_dir()] if os.path.isdir(build) else []
+        days = min((_idle_days(e) for e in envs), default=_idle_days(d))
+        size = du_bytes(d)
+        if size < MIN_BUILD or days < BUILD_IDLE_DAYS:
+            continue
+        out.append(Note("pio-build", _("r_pio_build", path=_tilde(d, home)), size,
+                        _("r_build_detail", days=days), steps=[["rm", "-rf", d]]))
+    return out
+
+
+def _build_notes(home, builds) -> list[Note]:
+    out = []
+    for d in sorted(builds):
+        days = _idle_days(d)
+        if days < BUILD_IDLE_DAYS:
+            continue
+        size = du_bytes(d)
+        if size >= MIN_BUILD:
+            out.append(Note("build", _("r_build", path=_tilde(d, home)), size, _("r_build_detail", days=days),
+                            steps=[["rm", "-rf", d]]))
+    return out
+
+
+_EXT = re.compile(r"^[\w-]+\.[\w.-]+?-\d+\.\d+")   # publisher.name-1.2.3[-platform]
+
+
+def _vscode_ext_notes(home) -> list[Note]:
+    """Extension folders the editor's own list no longer points at: replaced by an update, or uninstalled."""
+    import json
+    out = []
+    for rel in VSCODE_EXT_DIRS:
+        d = os.path.join(home, rel)
+        try:
+            with open(os.path.join(d, "extensions.json")) as f:
+                live = {e.get("relativeLocation") for e in json.load(f) if isinstance(e, dict)}
+            names = os.listdir(d)
+        except (OSError, ValueError, TypeError):
+            continue
+        gone = [os.path.join(d, n) for n in sorted(names)
+                if not n.startswith(".") and n not in live and _EXT.match(n) and os.path.isdir(os.path.join(d, n))]
+        size = sum(du_bytes(g) for g in gone)
+        if not gone or size < MIN_OLD:
+            continue
+        editor = "Cursor" if rel.startswith(".cursor") else "VS Code"
+        running = _running("cursor" if editor == "Cursor" else "code")
+        shown = ", ".join(os.path.basename(g) for g in gone[:3]) + (" …" if len(gone) > 3 else "")
+        out.append(Note("vscode-ext", _("r_vscode_ext", n=len(gone), editor=editor), size,
+                        _("r_vscode_ext_detail", names=shown), steps=[["rm", "-rf", *gone]],
+                        blocked=_("r_app_running", app=editor) if running else ""))
+    return out
+
+
+def _old_version_notes(home) -> list[Note]:
+    out = []
+    for app, rel, link in OLD_VERSIONS:
+        d = os.path.join(home, rel)
+        current = os.path.realpath(os.path.join(home, link))
+        try:
+            old = [e.path for e in os.scandir(d) if os.path.realpath(e.path) != current]
+        except OSError:
+            continue
+        if not os.path.exists(current) or not old:     # without a current one, nothing is "old"
+            continue
+        size = sum(du_bytes(p) if os.path.isdir(p) else os.lstat(p).st_blocks * 512 for p in old)
+        if size < MIN_OLD:
+            continue
+        out.append(Note("old-versions", _("r_old_versions", n=len(old), app=app), size,
+                        _("r_old_versions_detail", link="~/" + link, current=os.path.basename(current)),
+                        steps=[["rm", "-rf", *sorted(old)]]))
+    return out
+
+
+def _avd_notes(home) -> list[Note]:
+    d = os.path.join(home, ".android/avd")
+    out = []
+    try:
+        avds = sorted(e.path for e in os.scandir(d) if e.name.endswith(".avd") and e.is_dir())
+    except OSError:
+        return out
+    for avd in avds:
+        days, size = _idle_days(avd), du_bytes(avd)
+        if size < MIN_AVD or days < AVD_IDLE_DAYS:
+            continue
+        name = os.path.basename(avd)[:-4]
+        ini = os.path.join(d, name + ".ini")
+        out.append(Note("avd", _("r_avd", name=name), size, _("r_avd_detail", days=days),
+                        steps=[["rm", "-rf", avd] + ([ini] if os.path.exists(ini) else [])]))
     return out
 
 
@@ -305,7 +491,7 @@ def _dup_notes(home, files) -> list[Note]:
         out.append(Note("duplicate", _("r_dup", name=os.path.basename(g[0]), n=len(g)), size * len(extra),
                         _("r_dup_detail", keep=_tilde(g[0], home),
                           copies=", ".join(_tilde(p, home) for p in extra)),
-                        "rm " + " ".join(shlex.quote(p) for p in extra)))
+                        steps=[["rm", *extra]]))
     return out
 
 
@@ -339,7 +525,7 @@ def _steam_notes(home) -> list[Note]:
             game = _acf(text, "name") or appid
             out.append(Note("steam", _("r_game", name=game), size,
                             _("r_game_detail", days=days) if days is not None else _("r_game_never"),
-                            f"steam steam://uninstall/{appid}"))
+                            steps=[["steam", f"steam://uninstall/{appid}"]]))
         break   # the same library is often reachable by several of these paths
     return out
 
@@ -362,9 +548,9 @@ def _log_notes(home) -> list[Note]:
                     continue
                 size = st.st_blocks * 512
                 if size >= MIN_LOG:
-                    sudo = "" if os.access(p, os.W_OK) else "sudo "
                     out.append(Note("log", _("r_log", path=_tilde(p, home)), size, _("r_log_detail"),
-                                    f"{sudo}tail -n 20 {shlex.quote(p)}; {sudo}truncate -s 0 {shlex.quote(p)}"))
+                                    steps=[["tail", "-n", "20", p], ["truncate", "-s", "0", p]],
+                                    root=not os.access(p, os.W_OK)))
     return out
 
 
@@ -413,18 +599,22 @@ def _docker_notes() -> list[Note]:
     names = ", ".join(r for r, _d in idle[:3]) + (" …" if len(idle) > 3 else "")
     return [Note("docker", _("r_docker", n=len(sizes)), sum(sizes.values()),
                  _("r_docker_detail", days=min(d for _r, d in idle), names=names),
-                 "docker image rm " + " ".join(shlex.quote(r) for r, _d in idle))]
+                 steps=[["docker", "image", "rm", *(r for r, _d in idle)]], root=common.is_root())]
 
 
 def notes() -> list[Note]:
     home = user_home()
     big: list[tuple[str, int]] = []
-    venvs, nodes, pios = walk_home(home, big=big)
+    builds: list[str] = []
+    venvs, nodes, pios = walk_home(home, big=big, builds=builds)
     out: list[Note] = []
     for fn in (lambda: _env_notes(home, venvs, nodes), lambda: _app_cache_notes(home),
                lambda: _download_notes(home), lambda: _trash_notes(home), _kernel_notes,
-               _flatpak_gl_notes, lambda: _platformio_notes(home, pios), lambda: _dup_notes(home, big),
-               lambda: _steam_notes(home), lambda: _log_notes(home), _docker_notes):
+               _flatpak_gl_notes, lambda: _platformio_notes(home, pios), lambda: _pio_cache_notes(home),
+               lambda: _pio_build_notes(home, pios), lambda: _build_notes(home, builds),
+               lambda: _vscode_ext_notes(home), lambda: _old_version_notes(home), lambda: _avd_notes(home),
+               lambda: _dup_notes(home, big), lambda: _steam_notes(home), lambda: _log_notes(home),
+               _docker_notes):
         try:
             out += fn()
         except Exception:  # a note that can't be written is not worth a crash

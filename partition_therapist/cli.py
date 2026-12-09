@@ -276,16 +276,58 @@ def cmd_reflect(a) -> int:
     if a.json:
         dump([n.to_dict() for n in ns])
         return 0
+    if a.apply:     # numbers given: straight to the questions
+        return _reflect_apply(ns, a.apply)
     print(c(_("reflect_title"), "bold"))
     if not ns:
         print("  " + c(_("reflect_none"), "green"))
-    for n in ns:
+    for i, n in enumerate(ns, 1):
         size = human(n.size) if n.size is not None else ""
-        print(f"\n  {c(f'{size:>7}', 'yellow')}  {c(n.title, 'bold')}")
-        print(f"           {c(n.detail, 'dim')}")
-        print(f"           {c('$ ' + n.hint, 'cyan')}")
-    print(c("\n  " + _("reflect_footer"), "dim"))
-    return 0
+        print(f"\n  {c(f'[{i}]', 'bold')} {c(f'{size:>7}', 'yellow')}  {c(n.title, 'bold')}")
+        print(f"                {c(n.detail, 'dim')}")
+        print(f"                {c('$ ' + n.hint, 'cyan')}")
+    if a.apply is None or not ns:
+        print(c("\n  " + _("reflect_footer"), "dim"))
+        return 0
+    try:
+        picks = [int(x) for x in ask("\n" + _("reflect_pick")).replace(",", " ").split()]
+    except ValueError:
+        print(c(_("reflect_bad_n", n="?"), "red"))
+        return 2
+    return _reflect_apply(ns, picks)
+
+
+def _reflect_apply(ns, picks) -> int:
+    bad = [i for i in picks if not 1 <= i <= len(ns)]
+    if bad:
+        print(c(_("reflect_bad_n", n=bad[0]), "red"))
+        return 2
+    ok = True
+    for i in dict.fromkeys(picks):          # each once, in the order asked
+        n = ns[i - 1]
+        why = reflect.why_not(n)
+        if why:
+            print(c("\n" + _("reflect_not_now", i=i, title=n.title, why=why), "yellow"))
+            continue
+        print(f"\n{c(f'[{i}]', 'bold')} {c(n.title, 'bold')}" + (f"  ~{human(n.size)}" if n.size else ""))
+        for s in n.steps:
+            print("    " + c("$ " + common.show(s), "cyan"))
+        if not confirm(_("reflect_ask")):
+            continue
+        common.log(f"REFLECT {n.kind} est={n.size}")
+        before = _free_space()
+        done = common.execute(n.steps)
+        got = max(0, _free_space() - before)
+        if not common.DEMO:
+            common.log(f"FREED reflect {got}")
+        ok &= done
+        if done:
+            msg = _("reflect_ran_demo", i=i, title=n.title) if common.DEMO else \
+                _("reflect_ran", i=i, title=n.title, freed=human(got))
+            print(c("\n" + msg, "green"))
+        else:
+            print(c("\n" + _("reflect_failed", i=i, title=n.title, log=common.log_path()), "red"))
+    return 0 if ok else 1
 
 
 def cmd_watch(a) -> int:
@@ -421,6 +463,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     s = add("reflect", "h_reflect", cmd_reflect)
+    s.add_argument("--apply", nargs="*", type=int, metavar="N", help=_("h_reflect_apply"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     s = add("watch", "h_watch", cmd_watch)

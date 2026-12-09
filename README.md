@@ -64,7 +64,7 @@ with no arguments in a terminal, you get the couch: five tabs, one patient.
 | `↑` `↓` `PgUp` `PgDn` | move |
 | `Enter` / `Backspace` | usage: go into a directory / back up |
 | `/` | usage: type a path |
-| `Space` then `a` | clean: pick targets, then apply |
+| `Space` then `a` | clean: pick targets, then apply. reflect: pick notes, then run them |
 | `Enter` or `a` | grow: apply the selected proposal |
 | `r` | refresh this tab |
 | `L` | switch english ⇄ turkish |
@@ -99,8 +99,9 @@ sudo therapist clean --apply journal snap -y
 sudo therapist grow
 sudo therapist grow --apply 1
 
-# what it thinks you should think about. it never deletes any of it
+# what it thinks you should think about. numbered; nothing runs unless you pick it
 therapist reflect
+therapist reflect --apply 2 5
 
 # how fast things are getting worse, from a daily diary. exits 1 if something fills up within --days (14)
 therapist watch
@@ -138,17 +139,22 @@ every target shows its estimate and its exact commands before anything happens (
 ## things it won't decide for you (`reflect`)
 
 some things take up a lot of space and still aren't the therapist's call. a venv you might need next week. a browser cache, while the browser is open. the iso you downloaded "just in case" a year ago.
-`reflect` writes them down: what it is, how big, why it's on the list, and the command you would run. it never runs any of it.
+`reflect` writes them down, numbered: what it is, how big, why it's on the list, and the command you would run.
+when you've decided, `therapist reflect --apply 2 5` runs those two, showing each command and asking first, and says what the disk saw afterwards. `--apply` with no numbers lets you pick from the list; in the tui it's `Space` and `a`. a note whose app is still open waits until you close it, a root one (kernels, a log in `/var/log`) asks for `sudo`, and one in your home refuses to run under `sudo`, so your files don't end up owned by root. it only ever deletes inside your home.
 
 | note | when |
 |---|---|
 | python venvs, `node_modules` | over 300 mb. says whether a lock file sits next to it, and if not, the hint saves the package list before deleting |
-| app caches | brave, chrome, chromium, firefox, spotify, vs code, slack, discord, claude. over 200 mb. tells you to close the app first if it's running |
+| app caches | brave, chrome, chromium, firefox, spotify, vs code (and its c++ intellisense), slack, discord, claude, thumbnails. over 200 mb. tells you to close the app first if it's running |
 | downloads | files over 100 mb in your downloads folder (the real one, `İndirilenler` included), with their age |
 | trash | over 100 mb. deleted, but not gone |
 | spare kernels | two or more besides the running one. one spare is a good idea, more is nostalgia |
 | flatpak gpu driver | flatpak apps without the gl extension for your nvidia driver, after a driver update |
-| platformio | platforms no `platformio.ini` in your home uses, with their toolchains still installed |
+| platformio | platforms no `platformio.ini` in your home uses, with their toolchains still installed. its download cache over 200 mb (`pio system prune`). a project's `.pio` over 100 mb, not built for 30 days |
+| build output | cargo's `target/`, and a `build/` made by cmake, meson, flutter or gradle. over 100 mb, untouched for 30 days. the next build makes it again |
+| old editor extensions | vs code, vs code server and cursor extension folders their own list no longer points at: updated or uninstalled, still on disk. over 100 mb |
+| old versions | tools that keep every version they ever were (claude code, for now). the one in use stays. over 100 mb |
+| android emulators | an emulator over 1 gb, not started for 90 days |
 | duplicates | files over 50 mb that are byte for byte the same (size, then both ends, then a full hash). keeps the oldest. hard links don't count; deleting one frees nothing |
 | steam games | over 1 gb, not played for 180 days, or never |
 | big logs | one log over 500 mb, in `/var/log` or a `*.log` in your home. something is shouting; the hint reads its last lines before silencing it |
@@ -260,7 +266,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 132 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 151 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

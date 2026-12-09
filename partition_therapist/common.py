@@ -103,9 +103,10 @@ def log(msg: str) -> None:
 class Saved(list):
     """A command whose output is kept in a file. Shown (and logged) as `cmd > file`."""
 
-    def __init__(self, argv=(), to: str | None = None):
+    def __init__(self, argv=(), to: str | None = None, mode: int = 0o600):
         super().__init__(argv)
         self.to = to
+        self.mode = mode     # 0600 for backups of disk layouts; a requirements file can be 0644
 
 
 def show(argv) -> str:
@@ -126,7 +127,7 @@ def execute(steps: list[list[str]], stream=None) -> bool:
         try:
             to = getattr(argv, "to", None)
             if to:
-                with open(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                with open(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, getattr(argv, "mode", 0o600)), "w") as f:
                     rc = subprocess.run(list(argv), stdout=f).returncode
             else:
                 rc = subprocess.run(argv).returncode

@@ -12,6 +12,7 @@ import time
 from . import clean, common, grow, health, reflect, status, usage, watch
 from .clean import Target
 from .grow import Proposal
+from .common import Saved
 from .reflect import Note
 from .i18n import _
 
@@ -193,30 +194,39 @@ def proposals():
 
 
 def notes() -> list[Note]:
+    h = "/home/deniz"
     return sorted([
         Note("env", _("r_venv", path="~/projects/robot-arm/.venv"), int(4.6 * G),
              _("r_env_detail", days=212) + " · " + _("r_env_nolock"),
-             "uv pip freeze --python /home/deniz/projects/robot-arm/.venv/bin/python > "
-             "/home/deniz/projects/robot-arm/requirements-lock.txt && rm -rf /home/deniz/projects/robot-arm/.venv"),
+             steps=[Saved(["uv", "pip", "freeze", "--python", f"{h}/projects/robot-arm/.venv/bin/python"],
+                          to=f"{h}/projects/robot-arm/requirements-lock.txt", mode=0o644),
+                    ["rm", "-rf", f"{h}/projects/robot-arm/.venv"]]),
         Note("app-cache", _("r_app_cache", app="Firefox"), int(1.1 * G), _("r_app_running", app="Firefox"),
-             "rm -rf /home/deniz/snap/firefox/common/.cache"),
+             steps=[["rm", "-rf", f"{h}/snap/firefox/common/.cache"]], blocked=_("r_app_running", app="Firefox")),
         Note("download", _("r_download", name="ubuntu-24.04-desktop-amd64.iso"), int(5.7 * G),
              _("r_download_detail", days=341, dir="~/Downloads"),
-             "rm /home/deniz/Downloads/ubuntu-24.04-desktop-amd64.iso"),
+             steps=[["rm", f"{h}/Downloads/ubuntu-24.04-desktop-amd64.iso"]]),
         Note("env", _("r_node", path="~/projects/old-dashboard/node_modules"), int(870 * M),
              _("r_env_detail", days=430) + " · " + _("r_env_lock", lock="package-lock.json"),
-             "rm -rf /home/deniz/projects/old-dashboard/node_modules"),
+             steps=[["rm", "-rf", f"{h}/projects/old-dashboard/node_modules"]]),
         Note("kernels", _("r_kernels", n=3), int(1.6 * G),
              _("r_kernels_detail", list="6.8.0-31, 6.8.0-40, 6.8.0-45"),
-             "sudo apt purge 'linux-*6.8.0-31*' 'linux-*6.8.0-40*'"),
-        Note("trash", _("r_trash"), int(640 * M), _("r_trash_detail"), "gio trash --empty"),
+             steps=[["apt-get", "purge", "linux-image-6.8.0-31-generic", "linux-modules-6.8.0-31-generic",
+                     "linux-image-6.8.0-40-generic", "linux-modules-6.8.0-40-generic"]], root=True),
+        Note("trash", _("r_trash"), int(640 * M), _("r_trash_detail"), steps=[["gio", "trash", "--empty"]]),
         Note("docker", _("r_docker", n=4), int(2.3 * G),
              _("r_docker_detail", days=143, names="postgres:13, node:16 …"),
-             "docker image rm postgres:13 node:16 redis:6 mongo:4.4"),
+             steps=[["docker", "image", "rm", "postgres:13", "node:16", "redis:6", "mongo:4.4"]]),
         Note("duplicate", _("r_dup", name="wedding.mov", n=2), int(3.2 * G),
              _("r_dup_detail", keep="~/Videos/wedding.mov", copies="~/Desktop/wedding (1).mov"),
-             "rm '/home/deniz/Desktop/wedding (1).mov'"),
-    ], key=lambda n: -(n.size or 0))
+             steps=[["rm", f"{h}/Desktop/wedding (1).mov"]]),
+        Note("pio-build", _("r_pio_build", path="~/projects/greenhouse/.pio"), int(640 * M),
+             _("r_build_detail", days=97), steps=[["rm", "-rf", f"{h}/projects/greenhouse/.pio"]]),
+        Note("vscode-ext", _("r_vscode_ext", n=6, editor="VS Code"), int(910 * M),
+             _("r_vscode_ext_detail", names="ms-python.python-2024.2.1, ms-vscode.cpptools-1.19.9-linux-x64, "
+               "ms-toolsai.jupyter-2024.1.0 …"),
+             steps=[["rm", "-rf", f"{h}/.vscode/extensions/ms-python.python-2024.2.1"]]),
+], key=lambda n: -(n.size or 0))
 
 
 # ------------------------------------------------------------------ wiring

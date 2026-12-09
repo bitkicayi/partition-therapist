@@ -71,6 +71,15 @@ class TuiTest(unittest.TestCase):
         self.assertIn("$ apt-get clean", text)
         self.assertIn("nothing was actually run", text)
 
+    def test_reflect_picks_and_runs_after_asking(self):
+        # reflect tab, pick the first note, apply, confirm, Enter after the run, quit
+        status, text = drive([b"6", b" ", b"a", b"y", b"\r", b"q"])
+        self.assertEqual(status, 0)
+        self.assertIn("[x]", text)
+        self.assertIn("$ rm /home/deniz/Downloads/ubuntu-24.04-desktop-amd64.iso", text)
+        self.assertIn("nothing was actually run", text)
+        self.assertIn("Firefox is running", text)     # shown, but not pickable
+
     def test_turkish(self):
         status, text = drive([b"3", b"q"], lang="tr")
         self.assertEqual(status, 0)

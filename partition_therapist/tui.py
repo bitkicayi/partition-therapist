@@ -36,6 +36,7 @@ class App:
         self.msg_until = 0.0
         self.usage_path = "/" if common.DEMO else os.getcwd()
         self.clean_sel: set[str] = set()
+        self.reflect_sel: set[str] = set()   # note titles
         self.loaders = [self._load_status, self._load_usage, lambda: health.check_all(),
                         lambda: clean.targets(), lambda: grow.proposals(), lambda: reflect.notes()]
 
@@ -68,6 +69,8 @@ class App:
             if i == 3 and t.data:  # drop selections that no longer exist
                 valid = {x.id for x in t.data if x.available and x.steps}
                 self.clean_sel &= valid
+            if i == 5 and t.data is not None:
+                self.reflect_sel &= {n.title for n in t.data if not reflect.why_not(n)}
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -231,13 +234,23 @@ class App:
         elif self.tab == 5:
             if not d:
                 L.append(([(_("reflect_none"), curses.color_pair(GREEN))], None))
+            sel_total = 0
             for n in d:
                 size = human(n.size) if n.size is not None else ""
-                L.append(([(f"{size:>7}  ", curses.color_pair(YELLOW)), (n.title, B)], None))
-                L.append(([("         " + n.detail, D)], None))
-                L.append(([("         $ " + n.hint, curses.color_pair(CYAN))], None))
+                why = reflect.why_not(n)
+                on = n.title in self.reflect_sel
+                sel_total += (n.size or 0) if on else 0
+                box = "[x]" if on else "[ ]" if not why else "   "
+                L.append(([(f"{box} ", B), (f"{size:>7}  ", curses.color_pair(YELLOW)), (n.title, B if not why else 0)],
+                          None if why else n))
+                L.append(([("              " + n.detail, D)], None))
+                if why and why != n.detail:
+                    L.append(([("              " + why, curses.color_pair(YELLOW))], None))
+                L.append(([("              $ " + n.hint, curses.color_pair(CYAN))], None))
                 L.append(([], None))
-            L.append(([(_("reflect_footer"), D)], None))
+            if d:
+                L.append(([(_("selected", n=len(self.reflect_sel), size=human(sel_total)), B)], None))
+            L.append(([(_("reflect_footer_tui"), D)], None))
         return L
 
     def draw(self):
@@ -379,6 +392,22 @@ class App:
         self.clean_sel.clear()
         self.reload_all()
 
+    def apply_reflect(self):
+        chosen = [n for n in (self.tabs[5].data or []) if n.title in self.reflect_sel]
+        if not chosen:
+            self.flash(_("pick_first"))
+            return
+        lines = [_("reflect_will"), ""]
+        for n in chosen:
+            lines.append(f"  • {n.title}" + (f" (~{human(n.size)})" if n.size else ""))
+            lines += [f"      $ {common.show(s)}" for s in n.steps]
+        if not self.dialog(lines):
+            return
+        common.log("REFLECT " + ",".join(n.kind for n in chosen) + f" est={sum(n.size or 0 for n in chosen)}")
+        self.run_steps(_("tab_reflect"), [s for n in chosen for s in n.steps])
+        self.reflect_sel.clear()
+        self.reload_all()
+
     def apply_grow(self):
         p = self.current()
         if p is None:
@@ -458,6 +487,14 @@ class App:
                 self.apply_clean()
         elif self.tab == 4 and k in (ord("a"), 10, 13, curses.KEY_ENTER):
             self.apply_grow()
+        elif self.tab == 5:
+            if k == ord(" "):
+                n = self.current()
+                if n:
+                    self.reflect_sel ^= {n.title}
+                    t.cursor += 1
+            elif k == ord("a"):
+                self.apply_reflect()
 
         if self.tabs[self.tab].data is None and not self.tabs[self.tab].loading:
             self.load(self.tab)
