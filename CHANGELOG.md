@@ -2,7 +2,7 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## unreleased
+## 0.7.0
 
 - `reflect` notes are numbered, and `reflect --apply 2 5` runs the ones you pick: each shows its commands and asks first, then says what the disk saw. no numbers: pick from the list. in the tui, `Space` and `a`, like clean. nothing runs by itself, a note whose app is open waits, root notes ask for sudo, home notes refuse to run under it, and nothing outside your home is ever deleted.
 - six new things to say: platformio's download cache, a project's `.pio` build output nobody built for a month, build output of cargo, cmake, meson, flutter and gradle, editor extension folders left behind by updates (vs code, vs code server, cursor), old versions of tools that keep all of them (claude code), and android emulators nobody started for 90 days. vs code's c++ intellisense cache and the thumbnail cache join the app caches.
