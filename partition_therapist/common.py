@@ -30,15 +30,33 @@ def is_root() -> bool:
     return os.geteuid() == 0
 
 
-def user_home() -> str:
-    """The home of the person behind the keyboard, also under sudo."""
+def sudo_user() -> pwd.struct_passwd | None:
+    """The person who typed sudo; None when not under sudo (or when root sudoed to root)."""
     who = os.environ.get("SUDO_USER")
     if is_root() and who and who != "root":
         try:
-            return pwd.getpwnam(who).pw_dir
+            return pwd.getpwnam(who)
         except KeyError:
             pass
-    return os.path.expanduser("~")
+    return None
+
+
+def user_home() -> str:
+    """The home of the person behind the keyboard, also under sudo."""
+    pw = sudo_user()
+    return pw.pw_dir if pw else os.path.expanduser("~")
+
+
+def _as_user(pw: pwd.struct_passwd) -> dict:
+    """subprocess arguments that give root up for good and put that person's session back."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SUDO_", "XDG_"))}
+    env.update(HOME=pw.pw_dir, USER=pw.pw_name, LOGNAME=pw.pw_name,
+               PATH=f"{pw.pw_dir}/.local/bin:" + os.environ.get("PATH", os.defpath))
+    rt = f"/run/user/{pw.pw_uid}"
+    if os.path.isdir(rt):     # gio and flatpak talk to the session
+        env["XDG_RUNTIME_DIR"] = rt
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={rt}/bus"
+    return {"user": pw.pw_uid, "group": pw.pw_gid, "extra_groups": os.getgrouplist(pw.pw_name, pw.pw_gid), "env": env}
 
 
 def run(argv: list[str], timeout: int = 60, input: str | None = None) -> subprocess.CompletedProcess:
@@ -114,9 +132,11 @@ def show(argv) -> str:
     return shlex.join(argv) + (f" > {shlex.quote(to)}" if to else "")
 
 
-def execute(steps: list[list[str]], stream=None) -> bool:
-    """Runs modifying commands one by one, visibly, and logs them. Stops at the first failure."""
+def execute(steps: list[list[str]], stream=None, user: pwd.struct_passwd | None = None) -> bool:
+    """Runs modifying commands one by one, visibly, and logs them. Stops at the first failure.
+    With `user`, root runs them as that person."""
     stream = stream or sys.stdout
+    kw = _as_user(user) if user and not DEMO else {}
     for argv in steps:
         line = show(argv)
         print(f"\n$ {line}", file=stream, flush=True)
@@ -126,11 +146,15 @@ def execute(steps: list[list[str]], stream=None) -> bool:
         log(f"RUN {line}")
         try:
             to = getattr(argv, "to", None)
-            if to:
+            if to and user:     # the shell opens the file, after root is gone
+                umask = 0o777 & ~getattr(argv, "mode", 0o600)
+                rc = subprocess.run(["sh", "-c", f'umask {umask:03o}; to=$1; shift; exec "$@" > "$to"',
+                                     "sh", to, *argv], **kw).returncode
+            elif to:
                 with open(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, getattr(argv, "mode", 0o600)), "w") as f:
                     rc = subprocess.run(list(argv), stdout=f).returncode
             else:
-                rc = subprocess.run(argv).returncode
+                rc = subprocess.run(argv, **kw).returncode
         except FileNotFoundError:
             rc = 127
             print(_("cmd_not_found", cmd=argv[0]), file=stream)

@@ -80,6 +80,13 @@ class TuiTest(unittest.TestCase):
         self.assertIn("nothing was actually run", text)
         self.assertIn("Firefox is running", text)     # shown, but not pickable
 
+    def test_long_dialog_keeps_the_question_on_screen(self):
+        status, text = drive([b"6"] + [b" "] * 8 + [b"a", b"y", b"\r", b"q"], rows=14)
+        self.assertEqual(status, 0)
+        self.assertIn("more lines", text)
+        self.assertIn("continue?", text.lower())
+        self.assertIn("nothing was actually run", text)
+
     def test_turkish(self):
         status, text = drive([b"3", b"q"], lang="tr")
         self.assertEqual(status, 0)

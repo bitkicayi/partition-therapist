@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import pwd
 import stat
 import tempfile
 import time
@@ -137,11 +138,36 @@ class WhyNotTest(Home):
             for outside in ("/etc", self.home, self.home + "/", "relative/path"):
                 self.assertIn("refused", reflect.why_not(self.note(steps=[["rm", "-rf", outside]])), outside)
 
-    def test_your_files_are_not_touched_as_root(self):
+    def test_under_sudo_your_notes_run_as_you(self):
+        me = pwd.getpwuid(os.getuid())
+        fake = pwd.struct_passwd((me.pw_name, "x", 1234, 1234, "", self.home, "/bin/sh"))
+        mine = self.note(steps=[common.Saved(["pip", "freeze"], to=self.p("r.txt"), mode=0o644),
+                                ["rm", "-rf", self.p("a")]])
         with mock.patch.object(common, "is_root", return_value=True), mock.patch.object(common, "DEMO", False), \
-             mock.patch.dict(os.environ, {"SUDO_USER": "deniz"}):
-            self.assertIn("without sudo", reflect.why_not(self.note(steps=[["gio", "trash", "--empty"]])))
-            self.assertEqual(reflect.why_not(self.note(steps=[["apt-get", "purge", "x"]], root=True)), "")
+             mock.patch.dict(os.environ, {"SUDO_USER": "deniz"}), mock.patch.object(common, "log"), \
+             mock.patch.object(common.pwd, "getpwnam", return_value=fake), \
+             mock.patch.object(common.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(reflect.why_not(mine), "")
+            self.assertTrue(reflect.execute(mine))
+            for call in run.call_args_list:
+                self.assertEqual((call.kwargs["user"], call.kwargs["group"]), (1234, 1234))
+                self.assertEqual(call.kwargs["env"]["HOME"], self.home)
+                self.assertNotIn("SUDO_USER", call.kwargs["env"])
+            self.assertFalse(os.path.exists(self.p("r.txt")))      # not opened by root
+            run.reset_mock()
+            self.assertTrue(reflect.execute(self.note(steps=[["apt-get", "purge", "x"]], root=True)))
+            run.assert_called_once_with(["apt-get", "purge", "x"])
+
+    def test_saved_output_as_user(self):
+        out = self.p("my file.txt")
+        with mock.patch.object(common, "_as_user", return_value={}), mock.patch.object(common, "log"), \
+             redirect_stdout(io.StringIO()):
+            self.assertTrue(common.execute([common.Saved(["echo", "a b"], to=out, mode=0o644)],
+                                           user=pwd.getpwuid(os.getuid())))
+        with open(out) as f:
+            self.assertEqual(f.read(), "a b\n")
+        self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o644)
 
     def test_hint_carries_sudo_for_root_steps(self):
         steps = [["tail", "-n", "20", "/var/log/x"], ["truncate", "-s", "0", "/var/log/x"]]

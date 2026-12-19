@@ -297,6 +297,9 @@ class App:
     # ------------------------------------------------------------ dialogs
     def dialog(self, lines: list[str], require: str | None = None) -> bool:
         h, w = self.scr.getmaxyx()
+        room = max(1, h - (5 if require else 4))
+        if len(lines) > room:     # the question has to stay on the screen
+            lines = lines[:room - 1] + [_("dialog_more", n=len(lines) - room + 1)]
         bw = min(w - 4, max(len(s) for s in lines + [require or ""]) + 6)
         bw = max(bw, 40)
         bh = len(lines) + (5 if require else 4)
@@ -340,12 +343,12 @@ class App:
             self.scr.timeout(250)
         return s or None
 
-    def run_steps(self, title: str, steps: list[list[str]]):
-        """Suspends curses and runs the commands where the user can see them."""
+    def run_steps(self, title: str, steps: list[list[str]], run=None):
+        """Suspends curses and runs the commands (or `run`) where the user can see them."""
         curses.def_prog_mode()
         curses.endwin()
         print(f"\n=== {title} ===")
-        ok = common.execute(steps)
+        ok = run() if run else common.execute(steps)
         print("\n" + _("done_enter" if ok else "fail_enter"), end="", flush=True)
         try:
             input()
@@ -404,7 +407,8 @@ class App:
         if not self.dialog(lines):
             return
         common.log("REFLECT " + ",".join(n.kind for n in chosen) + f" est={sum(n.size or 0 for n in chosen)}")
-        self.run_steps(_("tab_reflect"), [s for n in chosen for s in n.steps])
+        self.run_steps(_("tab_reflect"), [s for n in chosen for s in n.steps],
+                       run=lambda: all(reflect.execute(n) for n in chosen))
         self.reflect_sel.clear()
         self.reload_all()
 

@@ -93,8 +93,6 @@ def why_not(n: Note) -> str:
         return n.blocked
     if n.root and not common.is_root():
         return _("reflect_needs_root")
-    if not n.root and common.is_root() and not common.DEMO and os.environ.get("SUDO_USER", "root") != "root":
-        return _("reflect_not_root")   # files would end up owned by root, and gio/steam want your session
     if not common.DEMO:
         home = user_home().rstrip("/") + "/"
         for s in n.steps:
@@ -103,6 +101,12 @@ def why_not(n: Note) -> str:
                     if not arg.startswith("-") and not (arg.startswith(home) and len(arg) > len(home)):
                         return _("reflect_unsafe", path=arg)
     return ""
+
+
+def execute(n: Note) -> bool:
+    """Runs a note. Under sudo, what is yours still runs as you: no root-owned files left in your home."""
+    user = None if n.root else common.sudo_user()
+    return common.execute(n.steps, user=user) if user else common.execute(n.steps)
 
 
 def _days(path: str) -> int:
@@ -620,6 +624,7 @@ def _steam_notes(home) -> list[Note]:
 
 def _log_notes(home) -> list[Note]:
     out = []
+    me = common.sudo_user()     # root can write everywhere; under sudo the question is whose file it is
     for root in (LOG_DIR, home):
         for d, dirs, files in os.walk(root):
             dirs[:] = [x for x in dirs if not x.startswith(".") and x != "journal"
@@ -638,7 +643,7 @@ def _log_notes(home) -> list[Note]:
                 if size >= MIN_LOG:
                     out.append(Note("log", _("r_log", path=_tilde(p, home)), size, _("r_log_detail"),
                                     steps=[["tail", "-n", "20", p], ["truncate", "-s", "0", p]],
-                                    root=not os.access(p, os.W_OK)))
+                                    root=st.st_uid != me.pw_uid if me else not os.access(p, os.W_OK)))
     return out
 
 

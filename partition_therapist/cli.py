@@ -316,7 +316,7 @@ def _reflect_apply(ns, picks) -> int:
             continue
         common.log(f"REFLECT {n.kind} est={n.size}")
         before = _free_space()
-        done = common.execute(n.steps)
+        done = reflect.execute(n)
         got = max(0, _free_space() - before)
         if not common.DEMO:
             common.log(f"FREED reflect {got}")

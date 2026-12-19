@@ -140,7 +140,7 @@ every target shows its estimate and its exact commands before anything happens (
 
 some things take up a lot of space and still aren't the therapist's call. a venv you might need next week. a browser cache, while the browser is open. the iso you downloaded "just in case" a year ago.
 `reflect` writes them down, numbered: what it is, how big, why it's on the list, and the command you would run.
-when you've decided, `therapist reflect --apply 2 5` runs those two, showing each command and asking first, and says what the disk saw afterwards. `--apply` with no numbers lets you pick from the list; in the tui it's `Space` and `a`. a note whose app is still open waits until you close it, a root one (kernels, a log in `/var/log`) asks for `sudo`, and one in your home refuses to run under `sudo`, so your files don't end up owned by root. it only ever deletes inside your home.
+when you've decided, `therapist reflect --apply 2 5` runs those two, showing each command and asking first, and says what the disk saw afterwards. `--apply` with no numbers lets you pick from the list; in the tui it's `Space` and `a`. a note whose app is still open waits until you close it, a root one (kernels, a log in `/var/log`) asks for `sudo`, and one in your home runs as you even under `sudo`, so your files don't end up owned by root. it only ever deletes inside your home.
 
 | note | when |
 |---|---|
