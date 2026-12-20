@@ -56,11 +56,11 @@ don't want to install anything yet? `python3 -m partition_therapist --demo` from
 therapist
 ```
 
-with no arguments in a terminal, you get the couch: five tabs, one patient.
+with no arguments in a terminal, you get the couch: seven tabs, one patient.
 
 | key | does |
 |---|---|
-| `1`–`6`, `Tab`, `←` `→` | status · usage · health · clean · grow · reflect |
+| `1`–`7`, `Tab`, `←` `→` | status · usage · health · clean · grow · reflect · watch |
 | `↑` `↓` `PgUp` `PgDn` | move |
 | `Enter` / `Backspace` | usage: go into a directory / back up |
 | `/` | usage: type a path |
@@ -70,7 +70,7 @@ with no arguments in a terminal, you get the couch: five tabs, one patient.
 | `L` | switch english ⇄ turkish |
 | `q` | end the session |
 
-in clean and reflect, the total of what you picked stays at the bottom while you scroll. grow draws the disk before and after.
+in clean and reflect, the total of what you picked stays at the bottom while you scroll. grow draws the disk before and after. usage shows what is inside the biggest directories before you go in, and watch draws the last 30 days and the next 14.
 
 anything that changes the disk drops out of the tui, runs where you can see it, and waits for you to press enter. without root it can still clean your own developer caches; everything else asks for sudo, and says so.
 

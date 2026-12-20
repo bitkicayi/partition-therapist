@@ -172,5 +172,41 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("TREND", out.getvalue())
 
 
+class ChartTest(unittest.TestCase):
+    NOW = 1_800_000_000
+    G = 1024**3
+
+    def draw(self, used, rate, days=range(20, 0, -1), past=None, **kw):
+        fs = {"target": "/", "size": 100 * self.G, "used": used * self.G, "avail": (100 - used) * self.G}
+        samples = [{"t": self.NOW - k * 86400, "fs": {"/": [(past or used) * self.G, 100 * self.G]}} for k in days]
+        return watch.chart(samples, fs, rate and rate * self.G, now=self.NOW, **kw)
+
+    def test_shape(self):
+        rows = self.draw(50, 1, width=44, height=6)
+        self.assertEqual(len(rows), 6)
+        self.assertEqual({len(p) + len(a) for p, a in rows}, {44})
+        self.assertIn(len(rows[0][0]), (30, 31))     # 30 of 44 days are behind us
+
+    def test_the_line_stops_when_the_disk_is_full(self):
+        top = self.draw(93, 1, width=44, height=10)[0][1]      # full in 7 of the 14 days ahead
+        self.assertTrue(top.strip())
+        self.assertFalse(top[9:].strip())
+
+    def test_no_rate_no_future(self):
+        self.assertFalse("".join(a for _p, a in self.draw(50, None)).strip())
+
+    def test_full_and_empty_stay_inside(self):
+        for used, rate in ((100, 1), (0, -1), (1, -5), (99, 500)):
+            self.assertEqual(len(self.draw(used, rate, height=5)), 5)
+
+    def test_a_cleanup_is_a_drop(self):
+        rows = self.draw(20, None, past=90, height=10)
+        self.assertTrue(all(p.strip() for p, _a in rows[1:8]))
+
+    def test_one_page_is_not_a_picture(self):
+        self.assertEqual(self.draw(50, 1, days=[3]), [])
+        self.assertEqual(self.draw(50, 1, days=[90, 80, 70]), [])     # older than the window
+
+
 if __name__ == "__main__":
     unittest.main()

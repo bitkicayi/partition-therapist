@@ -2,8 +2,10 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## unreleased
+## 0.8.0
 
+- the tui gets a seventh tab, `watch`: the diary as a picture. the last 30 days of the filesystem under the cursor, then where it's heading over the next 14, up to the day it's full. no diary yet? it says how to start one.
+- the tui's usage tab shows what's inside the biggest directories, on the same scale, so you can see where it went before going in. `usage --json` carries it as `children`.
 - the tui's grow tab draws the disk before and after, so you can see what you're agreeing to.
 - in the tui, the total of what you picked in `clean` and `reflect` stays on the screen while you scroll. it used to wait at the bottom of the list, where the cursor couldn't reach. the last item's details are reachable now too.
 - two new things `reflect` says about your downloads folder. files downloaded more than once ("report (1).pdf" and friends, judged by content, not by name), together once the copies pass 10 mb; the one without a number stays. and files nobody opened or changed for a year, together once they pass 50 mb, sent to the trash rather than deleted: a year is long, but not that long.

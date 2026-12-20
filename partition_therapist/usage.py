@@ -6,10 +6,14 @@ import os
 import stat
 
 
+CHILDREN = 3     # how many of the biggest things inside each entry are kept
+
+
 def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> dict:
     """Disk space taken by each entry directly under `path`.
 
-    Returns {path, total, entries:[{name,path,size,is_dir,other_fs}], files:[{path,size}], errors}.
+    Returns {path, total, entries:[{name,path,size,is_dir,other_fs,children}], files:[{path,size}], errors}.
+    `children` are the few biggest things directly inside an entry: [{name,path,size,is_dir}].
     Hard links are counted once; with `one_fs` other filesystems are not entered.
     """
     path = os.path.abspath(path)
@@ -19,7 +23,7 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
     errors = 0
     counter = 0
 
-    def size_of(p: str, st: os.stat_result) -> int:
+    def size_of(p: str, st: os.stat_result, children: list[dict]) -> int:
         nonlocal errors, counter
         if st.st_nlink > 1 and not stat.S_ISDIR(st.st_mode):
             key = (st.st_dev, st.st_ino)
@@ -37,9 +41,11 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
             return total
         if one_fs and st.st_dev != root_dev:
             return 0
-        stack = [p]
+        dirs: dict[str, int] = {}                 # directly inside p: directory -> size
+        loose: list[tuple[int, str]] = []         # directly inside p: its biggest other files
+        stack: list[tuple[str, str | None]] = [(p, None)]
         while stack:
-            d = stack.pop()
+            d, child = stack.pop()
             try:
                 it = os.scandir(d)
             except OSError:
@@ -59,9 +65,19 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
                         seen_inodes.add(key)
                     b = est.st_blocks * 512
                     total += b
+                    sub = child
+                    if child is not None:
+                        dirs[child] += b
+                    elif stat.S_ISDIR(est.st_mode):
+                        sub = e.name
+                        dirs[sub] = b
+                    elif len(loose) < CHILDREN:
+                        heapq.heappush(loose, (b, e.name))
+                    elif b > loose[0][0]:
+                        heapq.heapreplace(loose, (b, e.name))
                     if stat.S_ISDIR(est.st_mode):
                         if not one_fs or est.st_dev == root_dev:
-                            stack.append(e.path)
+                            stack.append((e.path, sub))
                     elif stat.S_ISREG(est.st_mode):
                         if len(biggest) < top_files:
                             heapq.heappush(biggest, (b, e.path))
@@ -70,6 +86,9 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
                     counter += 1
                     if progress and counter % 5000 == 0:
                         progress(counter)
+        inside = [(s, n, True) for n, s in dirs.items()] + [(s, n, False) for s, n in loose]
+        children += [{"name": n, "path": os.path.join(p, n), "size": s, "is_dir": isdir}
+                     for s, n, isdir in heapq.nlargest(CHILDREN, inside) if s]
         return total
 
     entries = []
@@ -85,12 +104,14 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
             errors += 1
             continue
         other_fs = one_fs and st.st_dev != root_dev
+        children_of: list[dict] = []
         entries.append({
             "name": e.name,
             "path": e.path,
-            "size": 0 if other_fs else size_of(e.path, st),
+            "size": 0 if other_fs else size_of(e.path, st, children_of),
             "is_dir": stat.S_ISDIR(st.st_mode),
             "other_fs": other_fs,
+            "children": children_of,
         })
     entries.sort(key=lambda x: x["size"], reverse=True)
     files = [{"path": p, "size": s} for s, p in sorted(biggest, reverse=True)]

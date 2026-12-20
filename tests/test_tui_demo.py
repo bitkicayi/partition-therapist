@@ -98,6 +98,19 @@ class TuiTest(unittest.TestCase):
         for word in ("now", "after", "462.7G", "unused"):
             self.assertIn(word, text)
 
+    def test_watch_draws_the_diary(self):
+        status, text = drive([b"7", b"j", b"q"])
+        self.assertEqual(status, 0)
+        self.assertNotIn("Traceback", text)
+        for word in ("TRENDS", "100%", "30 days ago", "today", "+14 days"):
+            self.assertIn(word, text)
+        self.assertRegex(text, "[\u2801-\u28ff]{5}")
+
+    def test_usage_shows_what_is_inside(self):
+        status, text = drive([b"2", b"q"])
+        self.assertEqual(status, 0)
+        self.assertIn("├─ lib/", re.sub(" +", " ", text))
+
     def test_long_dialog_keeps_the_question_on_screen(self):
         status, text = drive([b"6"] + [b" "] * 8 + [b"a", b"y", b"\r", b"q"], rows=14)
         self.assertEqual(status, 0)

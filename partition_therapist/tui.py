@@ -11,10 +11,13 @@ from . import clean, common, grow, health, i18n, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
-TABS = ["tab_status", "tab_usage", "tab_health", "tab_clean", "tab_grow", "tab_reflect"]
-HELP = ["help_status", "help_usage", "help_status", "help_clean", "help_grow", "help_reflect"]
+TABS = ["tab_status", "tab_usage", "tab_health", "tab_clean", "tab_grow", "tab_reflect", "tab_watch"]
+HELP = ["help_status", "help_usage", "help_status", "help_clean", "help_grow", "help_reflect", "help_status"]
 
 GREEN, YELLOW, RED, CYAN, HEAD, SEL = range(1, 7)
+
+NESTED = 3           # this many of the biggest directories show what is inside them
+NESTED_PCT = 10      # and only if they are at least this much of the total
 
 
 class Tab:
@@ -38,7 +41,8 @@ class App:
         self.clean_sel: set[str] = set()
         self.reflect_sel: set[str] = set()   # note titles
         self.loaders = [self._load_status, self._load_usage, lambda: health.check_all(),
-                        lambda: clean.targets(), lambda: grow.proposals(), lambda: reflect.notes()]
+                        lambda: clean.targets(), lambda: grow.proposals(), lambda: reflect.notes(),
+                        self._load_watch]
 
     # ------------------------------------------------------------ data
     def _load_status(self):
@@ -48,6 +52,12 @@ class App:
         return {"fs": fss, "devs": status.block_devices(), "raid": arrays,
                 "trend": {r["target"]: r for r in fc},
                 "warns": status.warnings(fss, arrays=arrays) + watch.warnings(fc)}
+
+    def _load_watch(self):
+        fss = status.filesystems()
+        samples = watch.history()
+        return {"samples": samples, "path": watch.history_path(), "fs": fss,
+                "fc": watch.forecast(samples, fss) if samples else []}
 
     def _load_usage(self):
         t = self.tabs[1]
@@ -155,7 +165,7 @@ class App:
             L.append(([(hdr, B)], None))
             L.append(([("..", curses.color_pair(CYAN))], ".."))
             total = d["total"] or 1
-            for e in d["entries"]:
+            for i, e in enumerate(d["entries"]):
                 p = 100 * e["size"] / total
                 name = e["name"] + ("/" if e["is_dir"] else "")
                 seg = [(f"{human(e['size']):>7} ", 0), *self.bar(p, 15), (f" {p:5.1f}%  ", 0),
@@ -163,6 +173,15 @@ class App:
                 if e["other_fs"]:
                     seg.append(("  " + _("other_fs"), D))
                 L.append((seg, e))
+                if i >= NESTED or p < NESTED_PCT:
+                    continue
+                kids = e.get("children") or []
+                for j, kid in enumerate(kids):   # same scale as the parent's bar, so they nest
+                    n = round(15 * kid["size"] / total)
+                    L.append(([(f"{human(kid['size']):>7} ", D), ("▒" * n, self.pc(p)), (" " * (15 - n), 0),
+                               (f" {100 * kid['size'] / total:5.1f}%  ", D),
+                               ("└─ " if j == len(kids) - 1 else "├─ ", D),
+                               (kid["name"] + ("/" if kid["is_dir"] else ""), D)], None))
             if d["files"]:
                 L.append(([], None))
                 L.append(([(_("biggest_files"), B)], None))
@@ -243,7 +262,39 @@ class App:
                 L.append(([("              $ " + n.hint, curses.color_pair(CYAN))], None))
                 L.append(([], None))
             L.append(([(_("reflect_footer_tui"), D)], None))
+
+        elif self.tab == 6:
+            L.append(([(_("watch_title", days=watch.WINDOW_DAYS), B),
+                       ("  " + _("watch_samples", n=len(d["samples"]), path=d["path"]), D)], None))
+            L.append(([], None))
+            if not d["samples"]:
+                L.append(([(_("watch_empty"), curses.color_pair(YELLOW))], None))
+                L.append(([("$ sudo systemctl enable --now partition-therapist-watch.timer",
+                            curses.color_pair(CYAN))], None))
+                L.append(([(_("watch_empty_cron"), D)], None))
+            current = min(t.cursor, len(d["fc"]) - 1)
+            for i, (f, r) in enumerate(zip(d["fs"], d["fc"])):
+                L.append(([(f"{r['target']:<22} ", B), (f"{r['use_pct']:5.1f}%  ", self.pc(r["use_pct"])),
+                           (watch.describe(r), self.trend_attr(r))], r))
+                if i == current:         # one picture at a time: the one under the cursor
+                    L += [(segs, None) for segs in self.watch_chart(d["samples"], f, r)]
         return L
+
+    def watch_chart(self, samples, f, r) -> list[list]:
+        h, w = self.scr.getmaxyx()
+        rows = watch.chart(samples, f, r["rate"], width=min(88, w - 10), height=max(4, min(10, h - 14)))
+        if not rows:
+            return []
+        D = curses.A_DIM
+        marks = {0: "100%", len(rows) // 2: "50%", len(rows) - 1: "0%"}
+        out = [[(f"{marks.get(i, ''):>5} ", D), ("│", D), (past, curses.color_pair(CYAN)),
+                (ahead, self.trend_attr(r))] for i, (past, ahead) in enumerate(rows)]
+        past, ahead = map(len, rows[0])
+        ago, today = _("chart_ago", n=watch.WINDOW_DAYS), _("chart_today")
+        out.append([("      └" + "─" * (past - 1) + "┴" + "─" * ahead, D)])
+        out.append([("       " + ago + today.rjust(past - len(ago)) +
+                     _("chart_ahead", n=watch.AHEAD_DAYS).rjust(ahead), D)])
+        return out + [[]]
 
     def grow_bars(self, p) -> list[list]:
         """What the target looks like now and what it would look like after."""

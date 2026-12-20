@@ -26,6 +26,7 @@ MIN_SPAN = 1 * DAY
 STEADY = 64 * 1024**2    # under 64 MiB a day either way is "steady"
 WARN_DAYS = 30
 CRIT_DAYS = 7
+AHEAD_DAYS = 14          # how far into the future the chart looks
 
 
 def history_path(for_write: bool = False) -> Path:
@@ -158,6 +159,51 @@ def arrow(r: dict | None) -> str:
             return "↗ <" + _("arrow_day")
         return "↗ " + (_("arrow_day") if round(d) == 1 else _("arrow_days", days=f"{d:.0f}"))
     return "→" if r["trend"] == "steady" else "↘"
+
+
+def _line(grid: set, x0: int, y0: int, x1: int, y1: int) -> None:
+    steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+    for i in range(steps + 1):
+        grid.add((round(x0 + (x1 - x0) * i / steps), round(y0 + (y1 - y0) * i / steps)))
+
+
+def chart(samples: list[dict], fs: dict, rate: float | None, now: float | None = None,
+          width: int = 60, height: int = 8) -> list[tuple[str, str]]:
+    """How full `fs` was over the window and, with a rate, where it is going: braille rows from
+    100% down to 0%, each split in (up to today, after today). Empty with fewer than two pages."""
+    now = time.time() if now is None else now
+    room = fs["used"] + fs["avail"]      # what counts as full: without the blocks reserved for root
+    start, total = now - WINDOW_DAYS * DAY, (WINDOW_DAYS + AHEAD_DAYS) * DAY
+    pts = []
+    for s in samples:
+        if start <= s["t"] <= now and fs["target"] in s["fs"]:
+            used, size = s["fs"][fs["target"]]
+            if size:                     # against the size it had that day
+                pts.append((s["t"], used / (size * room / fs["size"])))
+    if len(pts) < 2 or not room or width < 4 or height < 1:
+        return []
+    pts.append((now, fs["used"] / room))
+    w, h = width * 2, height * 4         # a braille cell is 2 dots wide and 4 tall
+
+    def dot(t, p):
+        return round((w - 1) * (t - start) / total), round((h - 1) * (1 - min(max(p, 0), 1)))
+
+    grid: set[tuple[int, int]] = set()
+    for a, b in zip(pts, pts[1:]):
+        _line(grid, *dot(*a), *dot(*b))
+    if rate is not None:
+        secs = AHEAD_DAYS * DAY
+        if rate > 0:                     # the line ends where the disk does
+            secs = min(secs, fs["avail"] / rate * DAY)
+        _line(grid, *dot(now, fs["used"] / room), *dot(now + secs, (fs["used"] + rate * secs / DAY) / room))
+    bits = ((0x01, 0x02, 0x04, 0x40), (0x08, 0x10, 0x20, 0x80))
+    cells: dict[tuple[int, int], int] = {}
+    for x, y in grid:
+        cells[x // 2, y // 4] = cells.get((x // 2, y // 4), 0) | bits[x % 2][y % 4]
+    rows = ["".join(chr(0x2800 + cells[c, r]) if (c, r) in cells else " " for c in range(width))
+            for r in range(height)]
+    today = dot(now, 0)[0] // 2 + 1
+    return [(r[:today], r[today:]) for r in rows]
 
 
 def current_forecast(fss: list[dict]) -> list[dict]:

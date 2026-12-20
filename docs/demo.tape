@@ -79,6 +79,10 @@ Sleep 2.5s
 Type "6"
 Sleep 3.5s
 
+# watch: the month behind it, and the cleanup
+Type "7"
+Sleep 3.5s
+
 # grow: the other half of the disk
 Type "5"
 Sleep 2.5s

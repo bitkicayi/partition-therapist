@@ -149,8 +149,14 @@ _FILES = [
 
 def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> dict:
     path = path.rstrip("/") or "/"
+
+    def inside(p):
+        return [{"name": n, "path": f"{p}/{n}", "size": int(s), "is_dir": bool(d)}
+                for n, s, d, _o in _TREE.get(p, [])[:usage.CHILDREN]]
+
     entries = [{"name": n, "path": (path.rstrip("/") + "/" + n), "size": int(s), "is_dir": bool(d),
-                "other_fs": bool(o)} for n, s, d, o in _TREE.get(path, [])]
+                "other_fs": bool(o), "children": inside(path.rstrip("/") + "/" + n)}
+               for n, s, d, o in _TREE.get(path, [])]
     prefix = path.rstrip("/") + "/"
     files = [{"path": p, "size": int(s)} for p, s in _FILES if p.startswith(prefix)][:top_files]
     return {"path": path, "total": sum(e["size"] for e in entries), "entries": entries,
