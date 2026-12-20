@@ -32,6 +32,8 @@ class Proposal:
     steps: list[list[str]] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)  # apt packages needed first
     backups: list[list[str]] = field(default_factory=list)  # run before steps; a failed backup stops it
+    whole: int = 0       # the disk or volume group the target lives in (0: unknown, no picture)
+    size: int = 0        # the target today
 
     def plan(self) -> list[list[str]]:
         return self.backups + self.steps
@@ -40,6 +42,18 @@ class Proposal:
         d = {f.name: getattr(self, f.name) for f in fields(self)}
         d["backups"] = [show(b) for b in self.backups]
         return d
+
+
+def bars(p: Proposal, width: int = 40) -> list[tuple[int, int, int, int]]:
+    """The target before and after, as cells of a bar: [(others, target, unused, target bytes)] * 2.
+    Empty when the sizes are unknown or don't add up."""
+    others = p.whole - p.size - p.gain
+    if p.size <= 0 or p.gain <= 0 or others < 0 or width < 3:
+        return []
+    o = min(width - 2, max(round(width * others / p.whole), 1 if others * 200 >= p.whole else 0))
+    room = width - o
+    t = min(room - 1, max(1, round(room * p.size / (p.size + p.gain))))
+    return [(o, t, room - t, p.size), (o, room, 0, p.size + p.gain)]
 
 
 def backup_steps(disk: str | None = None, vg: str | None = None, stamp: str | None = None) -> list[list[str]]:
@@ -76,14 +90,16 @@ def _mounted_lvs() -> list[dict]:
     """Mounted logical volumes: [{lv_path, vg, mnt}], root (/) first."""
     if not (have("lvs") and is_root()):
         return []
-    data = run_json(["lvs", "--reportformat", "json", "-o", "lv_path,vg_name,lv_dm_path"]) or {}
+    data = run_json(["lvs", "--reportformat", "json", "--units", "b", "--nosuffix",
+                     "-o", "lv_path,vg_name,lv_dm_path,lv_size"]) or {}
     rows = (data.get("report") or [{}])[0].get("lv", [])
     by_src = {os.path.realpath(fs["source"]): fs["target"] for fs in filesystems()}
     out = []
     for r in rows:
         mnt = by_src.get(os.path.realpath(r.get("lv_dm_path") or r["lv_path"]))
         if mnt:
-            out.append({"lv_path": r["lv_path"], "vg": r["vg_name"], "mnt": mnt})
+            out.append({"lv_path": r["lv_path"], "vg": r["vg_name"], "mnt": mnt,
+                        "size": int(float(r.get("lv_size") or 0))})
     return sorted(out, key=lambda x: (x["mnt"] != "/", x["mnt"]))
 
 
@@ -111,7 +127,8 @@ def lvm_proposals() -> list[Proposal]:
         vg_lv = f"{vg['vg_name']}/{os.path.basename(lv['lv_path'])}"
         out.append(Proposal("lvm-free", vg_lv, free,
                             _("grow_lvm", vg=vg["vg_name"], lv=lv["lv_path"], mnt=lv["mnt"]),
-                            [_lv_extend_step(lv)], backups=backup_steps(vg=vg["vg_name"])))
+                            [_lv_extend_step(lv)], backups=backup_steps(vg=vg["vg_name"]),
+                            whole=int(float(vg.get("vg_size") or 0)), size=lv.get("size", 0)))
     return out
 
 
@@ -170,7 +187,8 @@ def partition_proposals() -> list[Proposal]:
             steps += fs_steps
             missing += fs_missing
         out.append(Proposal("partition-tail", name, tail, desc, steps, missing,
-                            backup_steps(disk=disk, vg=vg_name)))
+                            backup_steps(disk=disk, vg=vg_name),
+                            whole=disk_size * SECTOR, size=size * SECTOR))
     return out
 
 

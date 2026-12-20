@@ -70,6 +70,8 @@ with no arguments in a terminal, you get the couch: five tabs, one patient.
 | `L` | switch english ⇄ turkish |
 | `q` | end the session |
 
+in clean and reflect, the total of what you picked stays at the bottom while you scroll. grow draws the disk before and after.
+
 anything that changes the disk drops out of the tui, runs where you can see it, and waits for you to press enter. without root it can still clean your own developer caches; everything else asks for sudo, and says so.
 
 ## sessions, one at a time

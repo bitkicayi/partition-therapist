@@ -197,22 +197,17 @@ class App:
                 L.append(([], None))
 
         elif self.tab == 3:
-            sel_total = 0
             for x in d:
                 if not x.available:
                     L.append(([(f"    {'-':>7}  {x.name:<28} ", D), (x.note, D)], None))
                     continue
                 usable = bool(x.steps)
                 on = x.id in self.clean_sel
-                if on:
-                    sel_total += x.size or 0
                 box = "[x]" if on else "[ ]" if usable else "   "
                 size = human(x.size) if x.size is not None else "?"
                 L.append(([(f"{box} ", B), (f"{size:>7}  ", curses.color_pair(GREEN) if usable else D),
                            (f"{x.name:<28} ", 0 if usable else D), (x.note, D)], x if usable else None))
                 L.append(([(f"              {x.desc}", D)], None))
-            L.append(([], None))
-            L.append(([(_("selected", n=len(self.clean_sel), size=human(sel_total)), B)], None))
 
         elif self.tab == 4:
             props, notes = d
@@ -225,6 +220,7 @@ class App:
                     L.append(([], None))
                 L.append(([(f"[{i}] ", B), ("+" + human(p.gain) + "  ", curses.color_pair(GREEN) | B),
                            (p.desc, 0)], p))
+                L += [(segs, None) for segs in self.grow_bars(p)]
                 for s in p.plan():
                     L.append(([("      $ " + common.show(s), D)], None))
                 if p.missing:
@@ -234,12 +230,10 @@ class App:
         elif self.tab == 5:
             if not d:
                 L.append(([(_("reflect_none"), curses.color_pair(GREEN))], None))
-            sel_total = 0
             for n in d:
                 size = human(n.size) if n.size is not None else ""
                 why = reflect.why_not(n)
                 on = n.title in self.reflect_sel
-                sel_total += (n.size or 0) if on else 0
                 box = "[x]" if on else "[ ]" if not why else "   "
                 L.append(([(f"{box} ", B), (f"{size:>7}  ", curses.color_pair(YELLOW)), (n.title, B if not why else 0)],
                           None if why else n))
@@ -248,10 +242,37 @@ class App:
                     L.append(([("              " + why, curses.color_pair(YELLOW))], None))
                 L.append(([("              $ " + n.hint, curses.color_pair(CYAN))], None))
                 L.append(([], None))
-            if d:
-                L.append(([(_("selected", n=len(self.reflect_sel), size=human(sel_total)), B)], None))
             L.append(([(_("reflect_footer_tui"), D)], None))
         return L
+
+    def grow_bars(self, p) -> list[list]:
+        """What the target looks like now and what it would look like after."""
+        rows = grow.bars(p, min(50, self.scr.getmaxyx()[1] - 28))
+        if not rows:
+            return []
+        green, D = curses.color_pair(GREEN), curses.A_DIM
+        labels = (_("grow_now"), _("grow_after"))
+        pad = max(map(len, labels))
+        out = [[(f"      {label:<{pad}}  ", D), ("▒" * o, D), ("█" * t, green), ("░" * u, D),
+                (f"  {human(size)}", curses.A_BOLD)]
+               for label, (o, t, u, size) in zip(labels, rows)]
+        legend = [(" " * (pad + 8), D), ("■ ", green), (p.target, D)]
+        if rows[0][0]:
+            legend.append(("   ▒ " + _("grow_others"), D))
+        legend.append(("   ░ " + _("grow_unused"), D))
+        return out + [legend]
+
+    def pinned(self) -> tuple[str, int] | None:
+        """The running total of what is picked. Stays above the footer however long the list is."""
+        d = self.tabs[self.tab].data
+        if not d or self.tab not in (3, 5):
+            return None
+        if self.tab == 3:
+            key, picked = "selected", [x for x in d if x.id in self.clean_sel]
+        else:
+            key, picked = "selected_notes", [n for n in d if n.title in self.reflect_sel]
+        text = _(key, n=len(picked), size=human(sum(x.size or 0 for x in picked)))
+        return text, curses.color_pair(GREEN) | curses.A_BOLD if picked else curses.A_DIM
 
     def draw(self):
         self.scr.erase()
@@ -273,12 +294,14 @@ class App:
         t.cursor = max(0, min(t.cursor, len(sel) - 1)) if sel else 0
         cur_line = sel[t.cursor] if sel else -1
 
-        body_h = h - 4
+        pin = self.pinned()
+        body_h = max(1, h - 4 - bool(pin))
         if cur_line >= 0:
-            if cur_line < t.scroll:
-                t.scroll = cur_line
-            elif cur_line >= t.scroll + body_h:
-                t.scroll = cur_line - body_h + 1
+            # an item is its line and the details under it; show all of it if it fits
+            end = (sel[t.cursor + 1] if t.cursor + 1 < len(sel) else len(L)) - 1
+            if end >= t.scroll + body_h:
+                t.scroll = end - body_h + 1
+            t.scroll = min(t.scroll, cur_line)
         t.scroll = max(0, min(t.scroll, max(0, len(L) - body_h)))
 
         for row, idx in enumerate(range(t.scroll, min(len(L), t.scroll + body_h))):
@@ -290,6 +313,8 @@ class App:
                 self.put(y, cx, text, (curses.color_pair(SEL) | curses.A_BOLD) if idx == cur_line else attr)
                 cx += len(text)
 
+        if pin:
+            self.put(h - 2, 1, *pin)
         foot = self.msg if time.time() < self.msg_until else f" {_(HELP[self.tab])} · {_('help_common')}"
         self.put(h - 1, 0, foot.ljust(w), curses.A_REVERSE)
         self.scr.refresh()

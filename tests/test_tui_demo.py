@@ -80,6 +80,24 @@ class TuiTest(unittest.TestCase):
         self.assertIn("nothing was actually run", text)
         self.assertIn("Firefox is running", text)     # shown, but not pickable
 
+    def test_total_stays_on_a_short_screen(self):
+        for tab, words in ((b"4", "selected: 1 targets"), (b"6", "picked: 1 notes, about 5.7G")):
+            status, text = drive([tab, b" ", b"q"], rows=14)
+            self.assertEqual(status, 0)
+            self.assertIn(words, text)
+
+    def test_last_note_shows_its_details_on_a_short_screen(self):
+        status, text = drive([b"6"] + [b"j"] * 12 + [b"q"], rows=14)
+        self.assertEqual(status, 0)
+        self.assertIn("space picks", text)
+
+    def test_grow_draws_before_and_after(self):
+        status, text = drive([b"5", b"q"])
+        self.assertEqual(status, 0)
+        self.assertIn("█░", text.replace(" ", ""))
+        for word in ("now", "after", "462.7G", "unused"):
+            self.assertIn(word, text)
+
     def test_long_dialog_keeps_the_question_on_screen(self):
         status, text = drive([b"6"] + [b" "] * 8 + [b"a", b"y", b"\r", b"q"], rows=14)
         self.assertEqual(status, 0)

@@ -4,6 +4,8 @@ the patient's file. strictly confidential, except it's on github.
 
 ## unreleased
 
+- the tui's grow tab draws the disk before and after, so you can see what you're agreeing to.
+- in the tui, the total of what you picked in `clean` and `reflect` stays on the screen while you scroll. it used to wait at the bottom of the list, where the cursor couldn't reach. the last item's details are reachable now too.
 - two new things `reflect` says about your downloads folder. files downloaded more than once ("report (1).pdf" and friends, judged by content, not by name), together once the copies pass 10 mb; the one without a number stays. and files nobody opened or changed for a year, together once they pass 50 mb, sent to the trash rather than deleted: a year is long, but not that long.
 - reading files to find duplicates no longer updates their access time. the therapist looking at a file is not you opening it, and it used to make every same-sized download look freshly read.
 - `reflect` works under `sudo` too. notes in your home used to refuse, which in a tui opened with `sudo` (the way `clean` wants it) left almost nothing to pick. they now run as you, not as root. and a long list of picked notes no longer pushes the question off the screen.

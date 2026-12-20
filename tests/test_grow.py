@@ -44,6 +44,7 @@ class PartitionTailTest(unittest.TestCase):
         self.assertEqual(p.steps, [["growpart", "/dev/sda", "1"], ["resize2fs", "/dev/sda1"]])
         self.assertAlmostEqual(p.gain / 1024**3, 10, delta=0.01)
         self.assertEqual(p.missing, [])
+        self.assertEqual((p.whole, p.size), (20 * 1024**3, 10 * 1024**3))
 
     def test_only_the_last_partition_counts(self):
         fake_sysfs(self.tmp.name, "sda", 20, [("sda1", 1, 2048, 2 * GIB_SECTORS),
@@ -115,6 +116,38 @@ class LvmFreeTest(unittest.TestCase):
         self.assertEqual(props[0].target, "ubuntu-vg/ubuntu-lv")
         self.assertEqual(props[0].gain, 390000000000)
         self.assertEqual(props[0].steps, [["lvextend", "-r", "-l", "+100%FREE", "/dev/ubuntu-vg/ubuntu-lv"]])
+
+    def test_mounted_lvs_carry_their_size(self):
+        lvs = {"report": [{"lv": [{"lv_path": "/dev/vg/lv", "vg_name": "vg", "lv_dm_path": "/dev/mapper/vg-lv",
+                                   "lv_size": "107374182400"}]}]}
+        with mock.patch.object(grow, "have", return_value=True), \
+             mock.patch.object(grow, "is_root", return_value=True), \
+             mock.patch.object(grow, "run_json", return_value=lvs), \
+             mock.patch.object(grow, "filesystems", return_value=[{"source": "/dev/mapper/vg-lv", "target": "/"}]):
+            self.assertEqual(grow._mounted_lvs()[0]["size"], 100 * 1024**3)
+
+
+class BarsTest(unittest.TestCase):
+    def bars(self, whole, size, gain, width=40):
+        return grow.bars(grow.Proposal("lvm-free", "vg/lv", gain, "", whole=whole, size=size), width)
+
+    def test_both_bars_fill_the_width(self):
+        for whole, size, gain in ((100, 25, 75), (100, 20, 40), (1000, 1, 990), (1000, 998, 1), (1000, 1, 1)):
+            for width in (3, 10, 50):
+                before, after = self.bars(whole, size, gain, width)
+                self.assertEqual((sum(before[:3]), sum(after[:3])), (width, width))
+                self.assertGreater(before[1], 0)
+                self.assertGreater(before[2], 0)     # the gain is always visible
+                self.assertEqual(after[2], 0)
+                self.assertEqual(after[3], size + gain)
+
+    def test_proportions(self):
+        self.assertEqual(self.bars(100, 25, 50), [(10, 10, 20, 25), (10, 30, 0, 75)])
+
+    def test_no_picture_when_sizes_are_unknown(self):
+        self.assertEqual(self.bars(0, 0, 50), [])
+        self.assertEqual(self.bars(100, 80, 50), [])
+        self.assertEqual(self.bars(100, 25, 50, width=2), [])
 
 
 if __name__ == "__main__":

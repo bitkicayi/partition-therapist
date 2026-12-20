@@ -184,12 +184,14 @@ def proposals():
         out.append(Proposal("lvm-free", "ubuntu-vg/ubuntu-lv", int(362.7 * G),
                             _("grow_lvm", vg="ubuntu-vg", lv="/dev/ubuntu-vg/ubuntu-lv", mnt="/"),
                             [["lvextend", "-r", "-l", "+100%FREE", "/dev/ubuntu-vg/ubuntu-lv"]],
-                            backups=grow.backup_steps(vg="ubuntu-vg", stamp=STAMP)))
+                            backups=grow.backup_steps(vg="ubuntu-vg", stamp=STAMP),
+                            whole=int(462.7 * G), size=int(100 * G)))
     if "sda1" not in _state["grown"]:
         out.append(Proposal("partition-tail", "sda1", int(0.32 * T),
                             _("grow_tail", size=common.human(0.32 * T), disk="/dev/sda", dev="/dev/sda1"),
                             [["growpart", "/dev/sda", "1"], ["resize2fs", "/dev/sda1"]],
-                            backups=grow.backup_steps(disk="sda", stamp=STAMP)))
+                            backups=grow.backup_steps(disk="sda", stamp=STAMP),
+                            whole=int(1.82 * T), size=int(1.5 * T)))
     return out, []
 
 
