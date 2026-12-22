@@ -9,8 +9,11 @@ import stat
 CHILDREN = 3     # how many of the biggest things inside each entry are kept
 
 
-def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> dict:
+def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None, inodes: bool = False) -> dict:
     """Disk space taken by each entry directly under `path`.
+
+    With `inodes`, every "size" is a number of files and directories instead of bytes,
+    and there is no list of biggest files.
 
     Returns {path, total, entries:[{name,path,size,is_dir,other_fs,children}], files:[{path,size}], errors}.
     `children` are the few biggest things directly inside an entry: [{name,path,size,is_dir}].
@@ -23,6 +26,9 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
     errors = 0
     counter = 0
 
+    def weigh(st: os.stat_result) -> int:
+        return 1 if inodes else st.st_blocks * 512
+
     def size_of(p: str, st: os.stat_result, children: list[dict]) -> int:
         nonlocal errors, counter
         if st.st_nlink > 1 and not stat.S_ISDIR(st.st_mode):
@@ -30,7 +36,7 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
             if key in seen_inodes:
                 return 0
             seen_inodes.add(key)
-        total = st.st_blocks * 512
+        total = weigh(st)
         if stat.S_ISREG(st.st_mode):
             if len(biggest) < top_files:
                 heapq.heappush(biggest, (total, p))
@@ -63,7 +69,7 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
                         if key in seen_inodes:
                             continue
                         seen_inodes.add(key)
-                    b = est.st_blocks * 512
+                    b = weigh(est)
                     total += b
                     sub = child
                     if child is not None:
@@ -114,11 +120,12 @@ def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> 
             "children": children_of,
         })
     entries.sort(key=lambda x: x["size"], reverse=True)
-    files = [{"path": p, "size": s} for s, p in sorted(biggest, reverse=True)]
+    files = [] if inodes else [{"path": p, "size": s} for s, p in sorted(biggest, reverse=True)]
     return {
         "path": path,
         "total": sum(x["size"] for x in entries),
         "entries": entries,
         "files": files,
         "errors": errors,
+        "inodes": inodes,
     }

@@ -152,20 +152,28 @@ _FILES = [
 ]
 
 
-def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None) -> dict:
+# where the backup disk's inodes went: directory -> [(name, files and folders, is_dir, other_fs)]
+_COUNTS = {
+    "/srv/backup": [("maildir-archive", 88_400_000, 1, 0), ("node-backups", 8_100_000, 1, 0),
+                    ("photos", 590_000, 1, 0), ("db", 10_000, 1, 0)],
+}
+
+
+def scan(path: str, top_files: int = 10, one_fs: bool = True, progress=None, inodes: bool = False) -> dict:
     path = path.rstrip("/") or "/"
+    tree = _COUNTS if inodes else _TREE
 
     def inside(p):
         return [{"name": n, "path": f"{p}/{n}", "size": int(s), "is_dir": bool(d)}
-                for n, s, d, _o in _TREE.get(p, [])[:usage.CHILDREN]]
+                for n, s, d, _o in tree.get(p, [])[:usage.CHILDREN]]
 
     entries = [{"name": n, "path": (path.rstrip("/") + "/" + n), "size": int(s), "is_dir": bool(d),
                 "other_fs": bool(o), "children": inside(path.rstrip("/") + "/" + n)}
-               for n, s, d, o in _TREE.get(path, [])]
+               for n, s, d, o in tree.get(path, [])]
     prefix = path.rstrip("/") + "/"
-    files = [{"path": p, "size": int(s)} for p, s in _FILES if p.startswith(prefix)][:top_files]
+    files = [] if inodes else [{"path": p, "size": int(s)} for p, s in _FILES if p.startswith(prefix)][:top_files]
     return {"path": path, "total": sum(e["size"] for e in entries), "entries": entries,
-            "files": files, "errors": 0}
+            "files": files, "errors": 0, "inodes": inodes}
 
 
 def check_all() -> list[dict]:

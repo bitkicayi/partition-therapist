@@ -64,6 +64,7 @@ with no arguments in a terminal, you get the couch: seven tabs, one patient.
 | `↑` `↓` `PgUp` `PgDn` | move |
 | `Enter` / `Backspace` | usage: go into a directory / back up |
 | `/` | usage: type a path |
+| `i` | usage: bytes ⇄ number of files. reflect: don't mention this note again |
 | `Space` then `a` | clean: pick targets, then apply. reflect: pick notes, then run them |
 | `Enter` or `a` | grow: apply the selected proposal |
 | `r` | refresh this tab |
@@ -85,6 +86,9 @@ therapist status
 
 # where did it all go
 therapist usage /var
+
+# out of inodes with space to spare? count files instead of bytes
+sudo therapist usage -i /srv/backup
 
 # the hard conversations (needs root and smartmontools).
 # nvme drives also confess their wear, their spare blocks and how much they've been written to

@@ -41,5 +41,22 @@ class ScanTest(unittest.TestCase):
             self.assertEqual(plain["children"], [])
 
 
+
+class Inodes(unittest.TestCase):
+    def test_counts_files_and_directories_instead_of_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/many/sub")
+            for i in range(5):
+                open(f"{d}/many/sub/{i}", "w").close()
+            with open(f"{d}/big", "wb") as f:
+                f.write(os.urandom(100_000))
+            os.link(f"{d}/big", f"{d}/many/also-big")      # one inode, two names
+            r = usage.scan(d, inodes=True)
+        sizes = {e["name"]: e["size"] for e in r["entries"]}
+        self.assertEqual(r["total"], 8)                    # many, sub, five files, big
+        self.assertEqual(sizes["many"] + sizes["big"], 8)
+        self.assertEqual(r["files"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

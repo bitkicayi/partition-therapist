@@ -38,6 +38,7 @@ class App:
         self.msg = ""
         self.msg_until = 0.0
         self.usage_path = "/" if common.DEMO else os.getcwd()
+        self.usage_inodes = False
         self.clean_sel: set[str] = set()
         self.reflect_sel: set[str] = set()   # note titles
         self.loaders = [self._load_status, self._load_usage, lambda: health.check_all(),
@@ -62,7 +63,7 @@ class App:
 
     def _load_usage(self):
         t = self.tabs[1]
-        return usage.scan(self.usage_path, top_files=10,
+        return usage.scan(self.usage_path, top_files=10, inodes=self.usage_inodes,
                           progress=lambda n: setattr(t, "progress", n))
 
     def load(self, i: int):
@@ -167,7 +168,11 @@ class App:
                            (extra, D)], None))
 
         elif self.tab == 1:
-            hdr = f"{d['path']}  {_('total', size=human(d['total']))}"
+            counting = d.get("inodes")
+            fmt = i18n.num if counting else human
+            wide = 10 if counting else 7
+            hdr = f"{d['path']}  " + (_("total_files", n=fmt(d["total"])) if counting
+                                      else _("total", size=fmt(d["total"])))
             if t.loading:
                 hdr += f"  ({_('scanning_n', n=t.progress)})"
             L.append(([(hdr, B)], None))
@@ -176,7 +181,7 @@ class App:
             for i, e in enumerate(d["entries"]):
                 p = 100 * e["size"] / total
                 name = e["name"] + ("/" if e["is_dir"] else "")
-                seg = [(f"{human(e['size']):>7} ", 0), *self.bar(p, 15), (f" {p:5.1f}%  ", 0),
+                seg = [(f"{fmt(e['size']):>{wide}} ", 0), *self.bar(p, 15), (f" {p:5.1f}%  ", 0),
                        (name, curses.color_pair(CYAN) if e["is_dir"] else 0)]
                 if e["other_fs"]:
                     seg.append(("  " + _("other_fs"), D))
@@ -186,7 +191,7 @@ class App:
                 kids = e.get("children") or []
                 for j, kid in enumerate(kids):   # same scale as the parent's bar, so they nest
                     n = round(15 * kid["size"] / total)
-                    L.append(([(f"{human(kid['size']):>7} ", D), ("▒" * n, self.pc(p)), (" " * (15 - n), 0),
+                    L.append(([(f"{fmt(kid['size']):>{wide}} ", D), ("▒" * n, self.pc(p)), (" " * (15 - n), 0),
                                (f" {100 * kid['size'] / total:5.1f}%  ", D),
                                ("└─ " if j == len(kids) - 1 else "├─ ", D),
                                (kid["name"] + ("/" if kid["is_dir"] else ""), D)], None))
@@ -553,7 +558,10 @@ class App:
                     self.tabs[i].data = None
                     self.load(i)
         elif self.tab == 1:
-            if k in (10, 13, curses.KEY_ENTER):
+            if k == ord("i"):     # bytes <-> number of files
+                self.usage_inodes = not self.usage_inodes
+                self.usage_go(self.usage_path)
+            elif k in (10, 13, curses.KEY_ENTER):
                 e = self.current()
                 if e == "..":
                     self.usage_go(os.path.dirname(self.usage_path))

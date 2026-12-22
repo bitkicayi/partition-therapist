@@ -122,18 +122,20 @@ def cmd_usage(a) -> int:
         return 2
     if not a.json and sys.stderr.isatty():
         print(c(_("scanning", path=os.path.abspath(path)), "dim"), file=sys.stderr)
-    r = usage.scan(path, top_files=a.top, one_fs=not a.all_fs)
+    r = usage.scan(path, top_files=a.top, one_fs=not a.all_fs, inodes=a.inodes)
     if a.json:
         r["entries"] = r["entries"][: a.top]
         dump(r)
         return 0
     total = r["total"] or 1
-    print(c(f"{r['path']}  {_('total', size=human(r['total']))}", "bold"))
+    fmt = i18n.num if a.inodes else human
+    total_text = _("total_files", n=fmt(r["total"])) if a.inodes else _("total", size=fmt(r["total"]))
+    print(c(f"{r['path']}  {total_text}", "bold"))
     for e in r["entries"][: a.top]:
         p = 100 * e["size"] / total
         name = e["name"] + ("/" if e["is_dir"] else "")
         tag = c("  " + _("other_fs"), "dim") if e["other_fs"] else ""
-        print(f"  {human(e['size']):>7} {bar(p, 15)} {p:5.1f}%  {c(name, 'cyan') if e['is_dir'] else name}{tag}")
+        print(f"  {fmt(e['size']):>{10 if a.inodes else 7}} {bar(p, 15)} {p:5.1f}%  {c(name, 'cyan') if e['is_dir'] else name}{tag}")
     if r["files"]:
         print(c("\n" + _("biggest_files"), "bold"))
         for f in r["files"]:
@@ -493,6 +495,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("path", nargs="?")
     s.add_argument("-n", "--top", type=int, default=15, help=_("h_top"))
     s.add_argument("--all-fs", action="store_true", help=_("h_allfs"))
+    s.add_argument("-i", "--inodes", action="store_true", help=_("h_inodes"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     s = add("health", "h_health", cmd_health)
