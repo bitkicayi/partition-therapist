@@ -94,6 +94,16 @@ class Conda(Base):
         self.assertEqual(pkgs.steps, [[f"{root}/bin/conda", "clean", "--tarballs", "-y"]])
         self.assertEqual(pkgs.size, 5000)
 
+    def test_a_package_list_never_overwrites_another(self):
+        root = f"{self.home}/miniconda3"
+        write(f"{root}/bin/conda")
+        write(f"{root}/envs/ml/conda-meta/history", os.urandom(5000))
+        write(f"{self.home}/.conda/envs/ml/conda-meta/history", os.urandom(5000))
+        write(f"{self.home}/conda-ml.yml")
+        with mock.patch.multiple(reflect, MIN_ENV=100):
+            notes = reflect._conda_notes(self.home)
+        self.assertEqual([os.path.basename(n.steps[0].to) for n in notes], ["conda-ml-2.yml", "conda-ml-3.yml"])
+
     def test_without_conda_it_says_so_and_removes_the_folder(self):
         write(f"{self.home}/.conda/envs/old/conda-meta/history", os.urandom(5000))
         with mock.patch.multiple(reflect, MIN_ENV=100, have=lambda c: False):

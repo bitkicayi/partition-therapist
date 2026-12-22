@@ -172,7 +172,7 @@ something you're keeping on purpose? `therapist reflect --ignore 3` (or `i` in t
 | big logs | one log over 500 mb, in `/var/log` or a `*.log` in your home. something is shouting; the hint reads its last lines before silencing it |
 | ollama models | a model over 1 gb, one note each, counting only the layers no other tag uses. removed with `ollama rm` |
 | hugging face cache | a model or dataset over 1 gb, downloaded more than 30 days ago |
-| conda | environments over 300 mb (the package list is saved to `~/conda-<name>.yml` first), and downloaded package archives over 200 mb |
+| conda | environments over 300 mb (the package list is saved to `~/conda-<name>.yml` first, never over an existing file), and downloaded package archives over 200 mb |
 | docker images | no container uses them, not even a stopped one, and they arrived over 90 days ago (pulled or tagged here, not built somewhere in 2020). the hint is a plain `docker image rm`: prune keeps a different calendar |
 
 ![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)
@@ -283,7 +283,7 @@ therapist --demo
 ## poking the machine
 
 ```bash
-make test      # 151 tests, no dependencies, including the tui driven through a fake terminal
+make test      # 209 tests, no dependencies, including the tui driven through a fake terminal
 make lint      # pyflakes
 make demo      # rerecords docs/demo.gif (needs vhs)
 make screens   # retakes the screenshots (needs vhs)

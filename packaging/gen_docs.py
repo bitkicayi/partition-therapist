@@ -60,6 +60,7 @@ TEXT = {
                   "and logged with its exit code. It never shrinks, moves or deletes a partition.",
         files=[("/var/log/partition\\-therapist.log", "every command it ran, and how it ended"),
                ("/var/lib/partition\\-therapist/history.jsonl", "the diary \\fBwatch\\fR reads; one line a day"),
+               ("/var/lib/partition\\-therapist/dirs.jsonl", "sizes of the big directories, for what grew; root only"),
                ("/var/lib/partition\\-therapist/backups/", "partition tables and lvm metadata, saved before \\fBgrow\\fR"),
                ("~/.local/state/partition\\-therapist/", "the same, when it runs without root")],
         exit=[("0", "nothing critical"), ("1", "something critical (status, health), something filling up "
@@ -74,6 +75,7 @@ TEXT = {
                   "ve çıkış koduyla birlikte kaydedilir. Hiçbir bölümü küçültmez, taşımaz ya da silmez.",
         files=[("/var/log/partition\\-therapist.log", "çalıştırdığı her komut ve nasıl bittiği"),
                ("/var/lib/partition\\-therapist/history.jsonl", "\\fBwatch\\fR'ın okuduğu defter; günde bir satır"),
+               ("/var/lib/partition\\-therapist/dirs.jsonl", "büyük dizinlerin boyutları, neyin büyüdüğü için; yalnızca root"),
                ("/var/lib/partition\\-therapist/backups/", "\\fBgrow\\fR öncesi kaydedilen bölüm tabloları ve LVM metadata'sı"),
                ("~/.local/state/partition\\-therapist/", "root olmadan çalıştığında aynıları")],
         exit=[("0", "kritik bir şey yok"), ("1", "kritik bir şey var (status, health), \\fB\\-\\-days\\fR içinde dolacak "

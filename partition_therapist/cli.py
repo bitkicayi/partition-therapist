@@ -421,7 +421,7 @@ def cmd_watch(a) -> int:
         col = "red" if r in soon else colors[r["trend"]]
         print(f"  {r['target']:<22} {r['use_pct']:>5.1f}%  {c(watch.describe(r), col)}")
         if r["grew"]:
-            print(f"  {'':<22}         {c(watch.grew_line(r['grew']), 'cyan')}")
+            print(f"      {c(watch.grew_line(r['grew']), 'cyan')}")
     if not common.DEMO and watch.locked_out():
         print(c("\n  " + _("grew_needs_root"), "dim"))
     return 1 if soon else 0

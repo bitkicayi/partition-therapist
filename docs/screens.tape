@@ -6,7 +6,7 @@ Output docs/screens.gif
 Set Shell "bash"
 Set FontSize 15
 Set Width 1240
-Set Height 980
+Set Height 1120
 Set Padding 18
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 0

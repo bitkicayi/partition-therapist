@@ -9,6 +9,7 @@ the patient's file. strictly confidential, except it's on github.
 - `reflect` knows the big new tenants: ollama models, the hugging face cache, and conda environments (their package list is saved before they go) with their downloaded archives.
 - "don't ask me again": `reflect --ignore 3` (or `i` in the tui) keeps a note from coming back. `reflect --ignored` lists them, `--unignore` brings one back.
 - `usage -i` / `--inodes` (or `i` in the tui's usage tab) counts files instead of bytes: for the disk that is out of inodes with plenty of space. the inode warning in `status` points at it.
+- fixed: the python package metadata still said 0.4.0, so `pipx list` did too.
 
 ## 0.8.0
 

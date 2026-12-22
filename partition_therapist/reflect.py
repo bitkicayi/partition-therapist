@@ -789,6 +789,7 @@ def _conda_notes(home) -> list[Note]:
             envs += sorted(e.path for e in os.scandir(d) if os.path.isdir(os.path.join(e.path, "conda-meta")))
         except OSError:
             continue
+    taken: set[str] = set()      # package lists: never over one that is there, or over each other's
     for env in envs:
         size = du_bytes(env)
         if size < MIN_ENV:
@@ -796,7 +797,10 @@ def _conda_notes(home) -> list[Note]:
         name = os.path.basename(env)
         days = _days(os.path.join(env, "conda-meta"))     # when a package was last installed or removed
         if conda:      # write down what was in it first (pip packages too), so it can come back
-            keep = os.path.join(home, f"conda-{name}.yml")
+            keep, i = os.path.join(home, f"conda-{name}.yml"), 2
+            while keep in taken or os.path.exists(keep):
+                keep, i = os.path.join(home, f"conda-{name}-{i}.yml"), i + 1
+            taken.add(keep)
             steps = [Saved([conda, "env", "export", "-p", env], to=keep, mode=0o644),
                      [conda, "env", "remove", "-y", "-p", env]]
             detail = _("r_conda_detail", days=days, file="~/" + os.path.basename(keep))

@@ -101,7 +101,7 @@ def ghosts(fss=None, min_size=0) -> list[dict]:
 def dir_history(path=None) -> list[dict]:
     now = int(time.time())
     then = {"/var/lib/docker": int(13.2 * G), "/var/log/nginx": int(1.4 * G), "/home/deniz": int(22.4 * G)}
-    today = {"/var/lib/docker": int(19.4 * G), "/var/log/nginx": int(2.1 * G), "/home/deniz": int(22.5 * G)}
+    today = {"/var/lib/docker": int(19.4 * G), "/var/log/nginx": int(2.1 * G), "/home/deniz": int(22.45 * G)}
     return [{"t": now - 7 * 86400 + 3600, "dirs": {"/": then}}, {"t": now - 60, "dirs": {"/": today}}]
 
 
