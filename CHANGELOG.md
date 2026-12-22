@@ -6,6 +6,7 @@ the patient's file. strictly confidential, except it's on github.
 
 - `status` (and the tui) finds files that were deleted but are still held open, the usual reason `df` and `du` disagree. it names the process, how much it holds and what to restart, and warns from 500 mb on one filesystem. without root it only sees your own processes.
 - `reflect` knows the big new tenants: ollama models, the hugging face cache, and conda environments (their package list is saved before they go) with their downloaded archives.
+- "don't ask me again": `reflect --ignore 3` (or `i` in the tui) keeps a note from coming back. `reflect --ignored` lists them, `--unignore` brings one back.
 
 ## 0.8.0
 

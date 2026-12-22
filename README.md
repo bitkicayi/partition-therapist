@@ -146,6 +146,8 @@ some things take up a lot of space and still aren't the therapist's call. a venv
 `reflect` writes them down, numbered: what it is, how big, why it's on the list, and the command you would run.
 when you've decided, `therapist reflect --apply 2 5` runs those two, showing each command and asking first, and says what the disk saw afterwards. `--apply` with no numbers lets you pick from the list; in the tui it's `Space` and `a`. a note whose app is still open waits until you close it, a root one (kernels, a log in `/var/log`) asks for `sudo`, and one in your home runs as you even under `sudo`, so your files don't end up owned by root. it only ever deletes inside your home.
 
+something you're keeping on purpose? `therapist reflect --ignore 3` (or `i` in the tui) and it stops coming up. the list is in `~/.config/partition-therapist/ignore`; `reflect --ignored` shows it and `--unignore 1` brings one back.
+
 | note | when |
 |---|---|
 | python venvs, `node_modules` | over 300 mb. says whether a lock file sits next to it, and if not, the hint saves the package list before deleting |

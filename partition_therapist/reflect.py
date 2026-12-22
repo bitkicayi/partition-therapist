@@ -68,6 +68,11 @@ OLD_VERSIONS = [("Claude Code", ".local/share/claude/versions", ".local/bin/clau
 VSCODE_EXT_DIRS = [".vscode/extensions", ".vscode-server/extensions", ".cursor/extensions"]
 
 
+# notes about many things at once: their steps change from run to run, so the kind is their name
+LUMPED = {"download-copies", "forgotten-downloads", "trash", "kernels", "flatpak-gl", "docker", "pio-cache"}
+_demo_ignored: list[str] = []      # --demo never writes to your home
+
+
 @dataclass
 class Note:
     kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio | pio-cache
@@ -80,8 +85,12 @@ class Note:
     steps: list = field(default_factory=list)   # what --apply runs, after asking
     root: bool = False                          # needs sudo
     blocked: str = ""                           # why it can't run right now (an app is open, …)
+    key: str = ""                               # what --ignore remembers: the same in every language and run
 
     def __post_init__(self):
+        if not self.key:     # one note per kind for the lumped ones; otherwise the thing it is about
+            lumped = self.kind in LUMPED or not self.steps
+            self.key = self.kind if lumped else f"{self.kind}:{self.steps[-1][-1]}"
         if not self.hint and self.steps:   # what you would type: sudo only if you aren't root already
             sudo = "sudo " if self.root and not common.is_root() else ""
             self.hint = " && ".join(sudo + show(s) for s in self.steps)
@@ -209,6 +218,7 @@ def _app_cache_notes(home) -> list[Note]:
         running = bool(proc) and _running(proc)
         detail = _("r_cache_rebuilt") if not proc else _("r_app_running" if running else "r_app_closed", app=app)
         out.append(Note("app-cache", _("r_app_cache", app=app), size, detail, steps=[["rm", "-rf", *dirs]],
+                        key=f"app-cache:{app}",
                         blocked=detail if running else ""))
     return out
 
@@ -385,7 +395,7 @@ def _platformio_notes(home, pios) -> list[Note]:
     pio = _pio(home)
     out = []
     for name in sorted({p.split("@")[0] for p in installed} - used):
-        out.append(Note("platformio", _("r_pio", name=name), None, _("r_pio_detail"),
+        out.append(Note("platformio", _("r_pio", name=name), None, _("r_pio_detail"), key=f"platformio:{name}",
                         steps=[[pio, "pkg", "uninstall", "-g", "-p", name], [pio, "system", "prune", "-f"]]))
     return out
 
@@ -476,7 +486,7 @@ def _vscode_ext_notes(home) -> list[Note]:
         running = _running("cursor" if editor == "Cursor" else "code")
         shown = ", ".join(os.path.basename(g) for g in gone[:3]) + (" …" if len(gone) > 3 else "")
         out.append(Note("vscode-ext", _("r_vscode_ext", n=len(gone), editor=editor), size,
-                        _("r_vscode_ext_detail", names=shown), steps=[["rm", "-rf", *gone]],
+                        _("r_vscode_ext_detail", names=shown), steps=[["rm", "-rf", *gone]], key=f"vscode-ext:{rel}",
                         blocked=_("r_app_running", app=editor) if running else ""))
     return out
 
@@ -497,7 +507,7 @@ def _old_version_notes(home) -> list[Note]:
             continue
         out.append(Note("old-versions", _("r_old_versions", n=len(old), app=app), size,
                         _("r_old_versions_detail", link="~/" + link, current=os.path.basename(current)),
-                        steps=[["rm", "-rf", *sorted(old)]]))
+                        steps=[["rm", "-rf", *sorted(old)]], key=f"old-versions:{app}"))
     return out
 
 
@@ -514,7 +524,7 @@ def _avd_notes(home) -> list[Note]:
             continue
         name = os.path.basename(avd)[:-4]
         ini = os.path.join(d, name + ".ini")
-        out.append(Note("avd", _("r_avd", name=name), size, _("r_avd_detail", days=days),
+        out.append(Note("avd", _("r_avd", name=name), size, _("r_avd_detail", days=days), key=f"avd:{avd}",
                         steps=[["rm", "-rf", avd] + ([ini] if os.path.exists(ini) else [])]))
     return out
 
@@ -587,7 +597,7 @@ def _dup_notes(home, files) -> list[Note]:
         out.append(Note("duplicate", _("r_dup", name=os.path.basename(g[0]), n=len(g)), size * len(extra),
                         _("r_dup_detail", keep=_tilde(g[0], home),
                           copies=", ".join(_tilde(p, home) for p in extra)),
-                        steps=[["rm", *extra]]))
+                        steps=[["rm", *extra]], key=f"duplicate:{g[0]}"))
     return out
 
 
@@ -805,11 +815,58 @@ def _conda_notes(home) -> list[Note]:
             continue
         if size >= MIN_CACHE:
             out.append(Note("conda-pkgs", _("r_conda_pkgs", path=_tilde(pkgs, home)), size,
-                            _("r_conda_pkgs_detail"), steps=[[own, "clean", "--tarballs", "-y"]]))
+                            _("r_conda_pkgs_detail"), steps=[[own, "clean", "--tarballs", "-y"]],
+                            key=f"conda-pkgs:{pkgs}"))
     return out
 
 
+def ignore_path() -> str:
+    return os.path.join(user_home(), ".config/partition-therapist/ignore")
+
+
+def ignored() -> list[str]:
+    """The keys you asked not to hear about again."""
+    if common.DEMO:
+        return list(_demo_ignored)
+    try:
+        with open(ignore_path()) as f:
+            return [ln for ln in f.read().splitlines() if ln]
+    except OSError:
+        return []
+
+
+def _save_ignored(keys: list[str]) -> None:
+    if common.DEMO:
+        _demo_ignored[:] = keys
+        return
+    p = ignore_path()
+    d = os.path.dirname(p)
+    made = [x for x in (os.path.dirname(d), d) if not os.path.isdir(x)]
+    os.makedirs(d, exist_ok=True)
+    with open(p + ".tmp", "w") as f:
+        f.writelines(k + "\n" for k in keys)
+    os.replace(p + ".tmp", p)
+    me = common.sudo_user()     # under sudo the list is still yours
+    if me:
+        for x in [*made, p]:
+            os.chown(x, me.pw_uid, me.pw_gid)
+
+
+def ignore(keys: list[str]) -> None:
+    _save_ignored(list(dict.fromkeys(ignored() + keys)))
+
+
+def unignore(keys: list[str]) -> None:
+    _save_ignored([k for k in ignored() if k not in keys])
+
+
 def notes() -> list[Note]:
+    """Every note, minus the ones you asked not to hear about."""
+    skip = set(ignored())
+    return [n for n in all_notes() if n.key not in skip]
+
+
+def all_notes() -> list[Note]:
     home = user_home()
     big: list[tuple[str, int]] = []
     builds: list[str] = []

@@ -281,7 +281,20 @@ def cmd_grow(a) -> int:
 
 
 def cmd_reflect(a) -> int:
+    if a.ignored or a.unignore:
+        return _reflect_ignored(a)
     ns = reflect.notes()
+    if a.ignore:
+        bad = [i for i in a.ignore if not 1 <= i <= len(ns)]
+        if bad:
+            print(c(_("reflect_bad_n", n=bad[0]), "red"))
+            return 2
+        picked = [ns[i - 1] for i in dict.fromkeys(a.ignore)]
+        reflect.ignore([n.key for n in picked])
+        for n in picked:
+            print(c(_("reflect_ignored", title=n.title), "green"))
+        print(c(_("reflect_ignored_hint"), "dim"))
+        return 0
     if a.json:
         dump([n.to_dict() for n in ns])
         return 0
@@ -295,6 +308,9 @@ def cmd_reflect(a) -> int:
         print(f"\n  {c(f'[{i}]', 'bold')} {c(f'{size:>7}', 'yellow')}  {c(n.title, 'bold')}")
         print(f"                {c(n.detail, 'dim')}")
         print(f"                {c('$ ' + n.hint, 'cyan')}")
+    hidden = len(reflect.ignored())
+    if hidden:
+        print(c("\n  " + _("reflect_hidden", n=hidden), "dim"))
     if a.apply is None or not ns:
         print(c("\n  " + _("reflect_footer"), "dim"))
         return 0
@@ -304,6 +320,28 @@ def cmd_reflect(a) -> int:
         print(c(_("reflect_bad_n", n="?"), "red"))
         return 2
     return _reflect_apply(ns, picks)
+
+
+def _reflect_ignored(a) -> int:
+    keys = reflect.ignored()
+    if a.unignore:
+        bad = [i for i in a.unignore if not 1 <= i <= len(keys)]
+        if bad:
+            print(c(_("reflect_bad_n", n=bad[0]), "red"))
+            return 2
+        back = [keys[i - 1] for i in a.unignore]
+        reflect.unignore(back)
+        for k in back:
+            print(c(_("reflect_unignored", what=k), "green"))
+        return 0
+    if a.json:
+        dump(keys)
+        return 0
+    if not keys:
+        print(_("reflect_nothing_ignored"))
+    for i, k in enumerate(keys, 1):
+        print(f"  {c(f'[{i}]', 'bold')} {k}")
+    return 0
 
 
 def _reflect_apply(ns, picks) -> int:
@@ -472,7 +510,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     s = add("reflect", "h_reflect", cmd_reflect)
-    s.add_argument("--apply", nargs="*", type=int, metavar="N", help=_("h_reflect_apply"))
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--apply", nargs="*", type=int, metavar="N", help=_("h_reflect_apply"))
+    g.add_argument("--ignore", nargs="+", type=int, metavar="N", help=_("h_ignore"))
+    g.add_argument("--ignored", action="store_true", help=_("h_ignored"))
+    g.add_argument("--unignore", nargs="+", type=int, metavar="N", help=_("h_unignore"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     s = add("watch", "h_watch", cmd_watch)

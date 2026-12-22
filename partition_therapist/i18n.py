@@ -366,7 +366,7 @@ ne kadar yer açılacak olsa bile."""),
     "r_pio_detail": ("no platformio.ini under your home uses it; its toolchains stay installed",
                      "ev dizinindeki hiçbir platformio.ini kullanmıyor; araç zincirleri kurulu duruyor"),
     "tab_reflect": ("Reflect", "Düşün"),
-    "help_reflect": ("Space select · a run · r refresh", "Boşluk seç · a çalıştır · r yenile"),
+    "help_reflect": ("Space select · a run · i ignore · r refresh", "Boşluk seç · a çalıştır · i yok say · r yenile"),
 
     # ---- grow
     "grow_none": ("no unresolved space issues.", "çözülmemiş alan sorunu yok."),
@@ -458,4 +458,16 @@ ne kadar yer açılacak olsa bile."""),
     "r_conda_pkgs": ("conda package downloads {path}", "conda paket indirmeleri {path}"),
     "r_conda_pkgs_detail": ("archives already unpacked. environments keep working",
                             "zaten açılmış arşivler. ortamlar çalışmaya devam eder"),
+
+    # ---- reflect: don't ask again
+    "h_ignore": ("stop mentioning these notes", "bu notlardan bir daha söz etme"),
+    "h_ignored": ("list what you asked not to hear about", "bir daha duymak istemediklerini listele"),
+    "h_unignore": ("bring back entries from the --ignored list", "--ignored listesindekileri geri getir"),
+    "reflect_ignored": ("won't mention again: {title}", "bir daha söz edilmeyecek: {title}"),
+    "reflect_ignored_hint": ("changed your mind? `therapist reflect --ignored`",
+                             "fikrin mi değişti? `therapist reflect --ignored`"),
+    "reflect_unignored": ("back on the list: {what}", "listeye geri döndü: {what}"),
+    "reflect_nothing_ignored": ("nothing is ignored.", "yok sayılan bir şey yok."),
+    "reflect_hidden": ("{n} hidden because you asked (`reflect --ignored`)",
+                       "{n} tanesi sen istediğin için gizli (`reflect --ignored`)"),
 }

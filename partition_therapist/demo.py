@@ -278,4 +278,4 @@ def install() -> None:
     health.check_all = check_all
     clean.targets = targets
     grow.proposals = proposals
-    reflect.notes = notes
+    reflect.all_notes = notes

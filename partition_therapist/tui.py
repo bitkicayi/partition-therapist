@@ -583,6 +583,13 @@ class App:
                     t.cursor += 1
             elif k == ord("a"):
                 self.apply_reflect()
+            elif k == ord("i"):
+                n = self.current()
+                if n:
+                    reflect.ignore([n.key])
+                    self.reflect_sel.discard(n.title)
+                    t.data = [x for x in t.data if x.key != n.key]
+                    self.flash(" " + _("reflect_ignored", title=n.title))
 
         if self.tabs[self.tab].data is None and not self.tabs[self.tab].loading:
             self.load(self.tab)
