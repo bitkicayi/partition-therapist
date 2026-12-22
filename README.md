@@ -194,6 +194,20 @@ it also says what grew: the daily page notes how big the directories over 100 mb
 it needs three pages over at least a day before it has an opinion. a sudden drop (you cleaned, you deleted a backup) starts a new trend; until that one has enough pages, the old rate is measured against today's free space, which is usually the question you're asking anyway.
 the timer runs once a day at low priority, sandboxed: read-only everywhere except its own folder, no network. no systemd? `sudo therapist watch --record` from cron does the same. the diary keeps 400 days (directory sizes: 35) and stays when you uninstall; it's yours.
 
+### a tap on the shoulder
+
+on a laptop or a desktop, it can come to you instead:
+
+```bash
+therapist watch --notify on     # as yourself, no sudo. off removes it, test sends one now
+```
+
+> **The disk is almost full**
+> / is 96% full, 3.2G left. Full in ~6 days at this rate.
+> What could go: therapist clean -v
+
+an hourly systemd user timer looks at space, inodes and raid. you hear from it when something gets worse, once a week while it stays critical, and otherwise not at all. it doesn't need the diary; with one, it also warns before the disk is full. nothing leaves the machine. needs `notify-send` (`libnotify-bin`). turn it off before you uninstall, or the timer stays behind in `~/.config/systemd/user` doing nothing.
+
 ### telling prometheus
 
 already running node_exporter? `watch --prom FILE` writes what the therapist knows for its textfile collector: size, used, free and inodes per filesystem, growth per day, days until full, and the state of every raid array. no port is opened; it writes a file, atomically, and node_exporter reads it. `--prom -` prints it instead.

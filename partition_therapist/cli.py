@@ -8,7 +8,7 @@ import os
 import re
 import sys
 
-from . import __version__, clean, common, deleted, grow, health, i18n, prom, reflect, status, usage, watch
+from . import __version__, clean, common, deleted, grow, health, i18n, notify, prom, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -379,7 +379,43 @@ def _reflect_apply(ns, picks) -> int:
     return 0 if ok else 1
 
 
+def _watch_notify(what: str) -> int:
+    if common.DEMO:
+        print(_("notify_demo"))
+        return 0
+    if common.is_root():      # root has no desktop to talk to
+        print(c(_("notify_root"), "red"))
+        return 1
+    if what == "off":
+        if not notify.is_on():
+            print(_("notify_not_on"))
+            return 0
+        if not notify.turn_off():
+            return 1
+        print(c("\n" + _("notify_off"), "green"))
+        return 0
+    if not common.have("notify-send"):
+        print(c(_("notify_missing"), "red"))
+        return 1
+    if what == "test":
+        ok = notify.send(_("notify_t_test"), _("notify_test"))
+        print(c(_("notify_sent", n=1), "green") if ok else c(_("notify_failed"), "red"))
+        return 0 if ok else 1
+    if what == "on":
+        if not notify.turn_on():
+            return 1
+        print(c("\n" + _("notify_on"), "green"))
+    sent, failed = notify.check()
+    if failed:
+        print(c(_("notify_failed"), "red"))
+        return 1
+    print(_("notify_sent", n=sent) if sent else _("notify_quiet"))
+    return 0
+
+
 def cmd_watch(a) -> int:
+    if a.notify:
+        return _watch_notify(a.notify)
     if a.record or a.prom:
         # writers, for a timer or cron: they always exit 0, filling disks are reported, not failed on
         if common.DEMO and (a.record or a.prom != "-"):
@@ -527,6 +563,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = add("watch", "h_watch", cmd_watch)
     s.add_argument("--record", action="store_true", help=_("h_record"))
     s.add_argument("--prom", metavar="FILE", help=_("h_prom"))
+    s.add_argument("--notify", choices=("on", "off", "test", "check"), help=_("h_notify"))
     s.add_argument("--days", type=int, default=14, metavar="N", help=_("h_watch_days"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 

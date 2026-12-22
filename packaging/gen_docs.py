@@ -62,7 +62,8 @@ TEXT = {
                ("/var/lib/partition\\-therapist/history.jsonl", "the diary \\fBwatch\\fR reads; one line a day"),
                ("/var/lib/partition\\-therapist/dirs.jsonl", "sizes of the big directories, for what grew; root only"),
                ("/var/lib/partition\\-therapist/backups/", "partition tables and lvm metadata, saved before \\fBgrow\\fR"),
-               ("~/.local/state/partition\\-therapist/", "the same, when it runs without root")],
+               ("~/.local/state/partition\\-therapist/", "the same, when it runs without root"),
+               ("~/.config/systemd/user/partition\\-therapist\\-notify.*", "the timer behind \\fBwatch \\-\\-notify on\\fR")],
         exit=[("0", "nothing critical"), ("1", "something critical (status, health), something filling up "
               "within \\fB\\-\\-days\\fR (watch), or a change that failed"), ("2", "a command line it didn't understand")],
         bugs="It won't text your ex. That one is by design.",
@@ -77,7 +78,8 @@ TEXT = {
                ("/var/lib/partition\\-therapist/history.jsonl", "\\fBwatch\\fR'ın okuduğu defter; günde bir satır"),
                ("/var/lib/partition\\-therapist/dirs.jsonl", "büyük dizinlerin boyutları, neyin büyüdüğü için; yalnızca root"),
                ("/var/lib/partition\\-therapist/backups/", "\\fBgrow\\fR öncesi kaydedilen bölüm tabloları ve LVM metadata'sı"),
-               ("~/.local/state/partition\\-therapist/", "root olmadan çalıştığında aynıları")],
+               ("~/.local/state/partition\\-therapist/", "root olmadan çalıştığında aynıları"),
+               ("~/.config/systemd/user/partition\\-therapist\\-notify.*", "\\fBwatch \\-\\-notify on\\fR'ın kurduğu zamanlayıcı")],
         exit=[("0", "kritik bir şey yok"), ("1", "kritik bir şey var (status, health), \\fB\\-\\-days\\fR içinde dolacak "
               "bir şey var (watch) ya da bir değişiklik başarısız oldu"), ("2", "anlamadığı bir komut satırı")],
         bugs="Eski sevgiline mesaj atmaz. Bu bilinçli bir tasarım kararı.",
@@ -138,6 +140,10 @@ def man(lang: str) -> str:
     return "\n".join(L) + "\n"
 
 
+def _choices(p, flag: str) -> list[str]:
+    return next(list(a.choices) for a in p._actions if flag in a.option_strings)
+
+
 def completion() -> str:
     _ap, cmds, _h = _parser("en")
     per_cmd = []
@@ -178,6 +184,10 @@ _partition_therapist() {{
     if [[ $files == *" $prev "* ]]; then
         compopt -o filenames 2>/dev/null
         COMPREPLY=($(compgen -f -- "$cur"))
+        return
+    fi
+    if [[ $cmd == watch && $prev == --notify ]]; then
+        COMPREPLY=($(compgen -W "{' '.join(_choices(cmds['watch'], '--notify'))}" -- "$cur"))
         return
     fi
     [[ $takes == *" $prev "* ]] && return    # it wants a number here, not a word
@@ -242,6 +252,8 @@ def zsh_completion() -> str:
             L.append(f"            [[ $prev == ({'|'.join(files)}) ]] && {{ _files; return }}")
         if values:
             L.append(f"            [[ $prev == ({'|'.join(values)}) ]] && return    # a number goes here")
+        if name == "watch":
+            L.append(f"            [[ $prev == --notify ]] && {{ compadd -- {' '.join(_choices(p, '--notify'))}; return }}")
         L.append("            opts=(" + " ".join(_sq(f"{f}:{esc(h)}") for flags, h, _k in o for f in flags)
                  + " '--help:show this help')")
         rest = {"clean": "_describe target targets", "help": "_describe command commands",
@@ -274,6 +286,10 @@ def fish_completion() -> str:
             if flags == ["--lang"] or flags == ["--demo"]:
                 continue
             spec = " ".join(f"-l {f[2:]}" if f.startswith("--") else f"-s {f[1:]}" for f in flags)
+            if flags == ["--notify"]:
+                h_args = _sq(" ".join(_choices(p, "--notify")))
+                L.append(f"    complete -c $prog -n {cond} -l notify -x -a {h_args} -d {_sq(h)}")
+                continue
             arg = {"flag": "", "number": " -x", "file": " -r -F", "lang": " -x"}[kind]
             L.append(f"    complete -c $prog -n {cond} {spec}{arg} -d {_sq(h)}")
         if name == "clean":

@@ -2,6 +2,10 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## unreleased
+
+- `watch --notify on`: a desktop notification when a disk gets worse, for the laptop on your lap. an hourly look from a systemd timer that runs as you (no sudo, no network, no root diary needed): almost full, full soon at this rate, out of inodes, or a raid array that lost a disk. it speaks when things get worse, weekly while they stay critical, and not every time a disk wobbles around 95%. `--notify test` sends one now, `--notify off` removes the timer. `clean`'s suggestions are one command away, in the notification itself.
+
 ## 0.9.0
 
 - `watch` says what grew, not only how fast: "grew in the last 7 days: /var/lib/docker +6.2G". the daily `--record` now also notes the size of directories over 100 mb, three levels deep, in `dirs.jsonl` next to the diary, readable only by whoever wrote it (so `sudo therapist watch` to see them, with the timer). it needs two pages a day apart. the timer takes longer now: it walks your local disks, at idle priority.

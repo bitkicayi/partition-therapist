@@ -5,7 +5,7 @@ Maintainer: bitkicayi <107811998+bitkicayi@users.noreply.github.com>
 Installed-Size: @SIZE@
 Depends: python3 (>= 3.10), util-linux, fdisk | util-linux (<< 2.29.2-3~)
 Recommends: smartmontools, cloud-guest-utils
-Suggests: lvm2, mdadm, xfsprogs
+Suggests: lvm2, mdadm, xfsprogs, libnotify-bin
 Section: admin
 Priority: optional
 Homepage: https://github.com/bitkicayi/partition-therapist
