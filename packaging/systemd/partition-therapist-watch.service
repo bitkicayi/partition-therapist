@@ -7,7 +7,7 @@ Type=oneshot
 ExecStart=@BIN@/partition-therapist --lang en watch --record
 Nice=19
 IOSchedulingClass=idle
-# it reads statvfs and writes one file. it gets nothing more.
+# it reads statvfs and directory sizes, and writes the diary. it gets nothing more.
 ProtectSystem=strict
 # creates /var/lib/partition-therapist if needed, and is the only place it may write
 StateDirectory=partition-therapist

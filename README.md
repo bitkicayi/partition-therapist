@@ -189,8 +189,10 @@ therapist watch
 
 ![watch: / gains 1.1 gb a day and is full in about six days; everything else sits still](docs/watch.png)
 
+it also says what grew: the daily page notes how big the directories over 100 mb are (three levels deep, local disks only), and `watch` names the ones that gained the most in the last week. those names go into `dirs.jsonl` beside the diary, readable only by whoever wrote it, so with the timer that's `sudo therapist watch`.
+
 it needs three pages over at least a day before it has an opinion. a sudden drop (you cleaned, you deleted a backup) starts a new trend; until that one has enough pages, the old rate is measured against today's free space, which is usually the question you're asking anyway.
-the timer runs once a day at low priority, sandboxed: read-only everywhere except its own folder, no network. no systemd? `sudo therapist watch --record` from cron does the same. the diary keeps 400 days and stays when you uninstall; it's yours.
+the timer runs once a day at low priority, sandboxed: read-only everywhere except its own folder, no network. no systemd? `sudo therapist watch --record` from cron does the same. the diary keeps 400 days (directory sizes: 35) and stays when you uninstall; it's yours.
 
 ### telling prometheus
 

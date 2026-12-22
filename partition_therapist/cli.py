@@ -387,7 +387,7 @@ def cmd_watch(a) -> int:
             return 0
         path = watch.history_path(for_write=a.record)
         if a.record:
-            sample = watch.record(path=path)
+            sample = watch.record(path=path, dirs=True)
             print(_("watch_recorded", n=len(sample["fs"]), path=path), file=sys.stderr if a.prom == "-" else sys.stdout)
         hist = watch.history(path)
         fss = status.filesystems()
@@ -404,7 +404,7 @@ def cmd_watch(a) -> int:
                 print(("✖ " if lvl == "crit" else "⚠ ") + msg, file=sys.stderr)
         return 0
     samples = watch.history()
-    fc = watch.forecast(samples)
+    fc = watch.explain(watch.forecast(samples))
     soon = [r for r in fc if r["days"] is not None and r["days"] <= a.days]
     if a.json:
         dump({"history": str(watch.history_path()), "samples": len(samples), "forecast": fc})
@@ -420,6 +420,10 @@ def cmd_watch(a) -> int:
     for r in fc:
         col = "red" if r in soon else colors[r["trend"]]
         print(f"  {r['target']:<22} {r['use_pct']:>5.1f}%  {c(watch.describe(r), col)}")
+        if r["grew"]:
+            print(f"  {'':<22}         {c(watch.grew_line(r['grew']), 'cyan')}")
+    if not common.DEMO and watch.locked_out():
+        print(c("\n  " + _("grew_needs_root"), "dim"))
     return 1 if soon else 0
 
 

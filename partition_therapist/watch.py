@@ -4,12 +4,16 @@
 `watch` fits a straight line through the last weeks and says when a filesystem fills up at
 that rate. A sudden drop (a cleanup, a deleted backup) starts a new trend; until the new one
 has enough points, the old rate is used, measured against today's free space.
+
+The timer also writes down how big the large directories are (`dirs.jsonl`, next to the diary),
+so `watch` can say what grew, not only how fast.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import json
 import os
+import stat
 import time
 from pathlib import Path
 
@@ -27,6 +31,12 @@ STEADY = 64 * 1024**2    # under 64 MiB a day either way is "steady"
 WARN_DAYS = 30
 CRIT_DAYS = 7
 AHEAD_DAYS = 14          # how far into the future the chart looks
+DIR_DEPTH = 3            # /var/lib/docker, /home/you/Downloads
+MIN_DIR = 100 * 1024**2  # smaller directories aren't written down, smaller growth isn't mentioned
+GROW_DAYS = 7            # "what grew" looks this far back
+DIR_KEEP_DAYS = 35
+GROWN = 3                # directories named per filesystem
+NETWORK_FS = {"nfs", "nfs4", "cifs"}   # somebody else's disk: not walked every night
 
 
 def history_path(for_write: bool = False) -> Path:
@@ -54,24 +64,144 @@ def history(path: Path | None = None) -> list[dict]:
     return sorted(out, key=lambda s: s["t"])
 
 
-def record(now: float | None = None, path: Path | None = None) -> dict:
-    """Appends one sample for every mounted filesystem; drops samples older than KEEP_DAYS."""
-    now = time.time() if now is None else now
-    p = path or history_path(for_write=True)
-    sample = {"t": int(now), "fs": {f["target"]: [f["used"], f["size"]] for f in status.filesystems()}}
+def _append(p: Path, sample: dict, old: list[dict], cutoff: float, mode: int) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    old = history(p)
-    keep = [s for s in old if s["t"] >= now - KEEP_DAYS * DAY]
+    keep = [s for s in old if s["t"] >= cutoff]
+    line = json.dumps(sample, separators=(",", ":")) + "\n"
     if len(keep) != len(old):
         tmp = p.with_suffix(".tmp")
         with open(tmp, "w") as f:
+            os.fchmod(f.fileno(), mode)
             f.writelines(json.dumps(s, separators=(",", ":")) + "\n" for s in keep)
-        os.chmod(tmp, 0o644)
         os.replace(tmp, p)
-    with open(p, "a") as f:
-        f.write(json.dumps(sample, separators=(",", ":")) + "\n")
-    os.chmod(p, 0o644)
+    with open(os.open(p, os.O_WRONLY | os.O_APPEND | os.O_CREAT, mode), "a") as f:
+        os.fchmod(f.fileno(), mode)
+        f.write(line)
+
+
+def record(now: float | None = None, path: Path | None = None, dirs: bool = False) -> dict:
+    """Appends one sample for every mounted filesystem; drops samples older than KEEP_DAYS.
+    With `dirs`, also notes the size of the big directories on the local ones."""
+    now = time.time() if now is None else now
+    p = path or history_path(for_write=True)
+    fss = status.filesystems()
+    sample = {"t": int(now), "fs": {f["target"]: [f["used"], f["size"]] for f in fss}}
+    _append(p, sample, history(p), now - KEEP_DAYS * DAY, 0o644)
+    if dirs:     # directory names say more about people than totals do: only the writer can read these
+        sizes = {f["target"]: dir_sizes(f["target"]) for f in fss if f.get("fstype") not in NETWORK_FS}
+        d = dirs_path(p)
+        _append(d, {"t": int(now), "dirs": sizes}, dir_history(d), now - DIR_KEEP_DAYS * DAY, 0o600)
     return sample
+
+
+def dirs_path(path: Path | None = None) -> Path:
+    return (path or history_path()).with_name("dirs.jsonl")
+
+
+def dir_history(path: Path | None = None) -> list[dict]:
+    out = []
+    try:
+        with open(path or dirs_path()) as f:
+            for ln in f:
+                try:
+                    s = json.loads(ln)
+                except ValueError:
+                    continue
+                if isinstance(s, dict) and isinstance(s.get("t"), (int, float)) and isinstance(s.get("dirs"), dict):
+                    out.append(s)
+    except OSError:
+        return []
+    return sorted(out, key=lambda s: s["t"])
+
+
+def dir_sizes(mount: str, depth: int = DIR_DEPTH) -> dict[str, int]:
+    """{directory: bytes} for directories of at least MIN_DIR, down to `depth` levels, on this filesystem only."""
+    out: dict[str, int] = {}
+    seen: set[int] = set()
+    try:
+        dev = os.lstat(mount).st_dev
+    except OSError:
+        return out
+    # an explicit stack, so a very deep tree can't run out of recursion
+    stack = [(mount, 0, None)]
+    order = []           # (path, level, parent index): parents always come before their children
+    own: list[int] = []
+    while stack:
+        d, level, parent = stack.pop()
+        me = len(order)
+        order.append((d, level, parent))
+        own.append(0)
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if st.st_dev != dev:
+                        continue
+                    if stat.S_ISDIR(st.st_mode):
+                        own[me] += st.st_blocks * 512
+                        stack.append((e.path, level + 1, me))
+                        continue
+                    if st.st_nlink > 1:
+                        if st.st_ino in seen:
+                            continue
+                        seen.add(st.st_ino)
+                    own[me] += st.st_blocks * 512
+        except OSError:
+            continue
+    for i in range(len(order) - 1, -1, -1):
+        d, level, parent = order[i]
+        if parent is not None:
+            own[parent] += own[i]
+        if 0 < level <= depth and own[i] >= MIN_DIR:
+            out[d] = own[i]
+    return out
+
+
+def growth(samples: list[dict], target: str, now: float | None = None) -> dict | None:
+    """What got bigger on `target` over the last GROW_DAYS: {days, dirs: [{path, grew}]}, or None."""
+    now = time.time() if now is None else now
+    pages = [s for s in samples if target in s["dirs"] and s["t"] >= now - (GROW_DAYS + 0.5) * DAY]
+    if len(pages) < 2 or pages[-1]["t"] - pages[0]["t"] < MIN_SPAN - 3600:   # the timer's random delay
+        return None
+    old, new = pages[0]["dirs"][target], pages[-1]["dirs"][target]
+    # one that wasn't written down was under MIN_DIR then, so count from there
+    grew = {p: s - old.get(p, MIN_DIR) for p, s in new.items()}
+    grew = {p: g for p, g in grew.items() if g >= MIN_DIR}
+    # "/var grew" says nothing when nearly all of it is "/var/lib/docker grew"
+    for p in list(grew):
+        if any(q.startswith(p.rstrip("/") + "/") and g >= 0.8 * grew[p] for q, g in grew.items()):
+            del grew[p]
+    top: list[tuple[str, int]] = []
+    for p, g in sorted(grew.items(), key=lambda x: (-x[1], x[0])):
+        if not any(p.startswith(q + "/") or q.startswith(p + "/") for q, _g in top):
+            top.append((p, g))
+    if not top:
+        return None
+    return {"days": round((pages[-1]["t"] - pages[0]["t"]) / DAY, 1),
+            "dirs": [{"path": p, "grew": g} for p, g in top[:GROWN]]}
+
+
+def explain(fc: list[dict], samples: list[dict] | None = None) -> list[dict]:
+    """Adds "grew" to the forecast of every filesystem that is filling up."""
+    samples = dir_history() if samples is None else samples
+    for r in fc:
+        r["grew"] = growth(samples, r["target"]) if r["trend"] == "filling" else None
+    return fc
+
+
+def grew_line(g: dict) -> str:
+    what = ", ".join(f"{d['path']} +{human(d['grew'])}" for d in g["dirs"])
+    days = max(1, round(g["days"]))
+    return _("grew_day" if days == 1 else "grew_days", days=days, what=what)
+
+
+def locked_out() -> bool:
+    """There are directory notes, but they are root's and you aren't."""
+    p = dirs_path()
+    return p.exists() and not os.access(p, os.R_OK)
 
 
 def _slope(points: list[tuple[float, int]]) -> float:

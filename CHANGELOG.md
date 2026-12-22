@@ -4,6 +4,7 @@ the patient's file. strictly confidential, except it's on github.
 
 ## 0.9.0
 
+- `watch` says what grew, not only how fast: "grew in the last 7 days: /var/lib/docker +6.2G". the daily `--record` now also notes the size of directories over 100 mb, three levels deep, in `dirs.jsonl` next to the diary, readable only by whoever wrote it (so `sudo therapist watch` to see them, with the timer). it needs two pages a day apart. the timer takes longer now: it walks your local disks, at idle priority.
 - `status` (and the tui) finds files that were deleted but are still held open, the usual reason `df` and `du` disagree. it names the process, how much it holds and what to restart, and warns from 500 mb on one filesystem. without root it only sees your own processes.
 - `reflect` knows the big new tenants: ollama models, the hugging face cache, and conda environments (their package list is saved before they go) with their downloaded archives.
 - "don't ask me again": `reflect --ignore 3` (or `i` in the tui) keeps a note from coming back. `reflect --ignored` lists them, `--unignore` brings one back.

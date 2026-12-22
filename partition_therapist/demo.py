@@ -98,6 +98,13 @@ def ghosts(fss=None, min_size=0) -> list[dict]:
              "procs": [{"pid": 812, "name": "nginx", "unit": "nginx.service"}]}]
 
 
+def dir_history(path=None) -> list[dict]:
+    now = int(time.time())
+    then = {"/var/lib/docker": int(13.2 * G), "/var/log/nginx": int(1.4 * G), "/home/deniz": int(22.4 * G)}
+    today = {"/var/lib/docker": int(19.4 * G), "/var/log/nginx": int(2.1 * G), "/home/deniz": int(22.5 * G)}
+    return [{"t": now - 7 * 86400 + 3600, "dirs": {"/": then}}, {"t": now - 60, "dirs": {"/": today}}]
+
+
 def block_devices() -> list[dict]:
     def dev(name, typ, size, fstype=None, mps=None, model=None, rota=False, tran=None, children=None):
         d = {"name": name, "path": f"/dev/{name}", "type": typ, "size": int(size), "fstype": fstype,
@@ -282,6 +289,7 @@ def install() -> None:
     deleted.find = ghosts
     status.raid_arrays = lambda path=None: []   # the demo server keeps it simple: no raid
     watch.history = lambda path=None: history()
+    watch.dir_history = dir_history
     usage.scan = scan
     health.check_all = check_all
     clean.targets = targets

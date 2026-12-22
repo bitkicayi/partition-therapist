@@ -59,7 +59,7 @@ class App:
         fss = status.filesystems()
         samples = watch.history()
         return {"samples": samples, "path": watch.history_path(), "fs": fss,
-                "fc": watch.forecast(samples, fss) if samples else []}
+                "fc": watch.explain(watch.forecast(samples, fss)) if samples else []}
 
     def _load_usage(self):
         t = self.tabs[1]
@@ -289,6 +289,8 @@ class App:
             for i, (f, r) in enumerate(zip(d["fs"], d["fc"])):
                 L.append(([(f"{r['target']:<22} ", B), (f"{r['use_pct']:5.1f}%  ", self.pc(r["use_pct"])),
                            (watch.describe(r), self.trend_attr(r))], r))
+                if r["grew"]:
+                    L.append(([(" " * 31 + watch.grew_line(r["grew"]), curses.color_pair(CYAN))], None))
                 if i == current:         # one picture at a time: the one under the cursor
                     L += [(segs, None) for segs in self.watch_chart(d["samples"], f, r)]
         return L

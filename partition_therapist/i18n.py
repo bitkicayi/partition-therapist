@@ -476,4 +476,9 @@ ne kadar yer açılacak olsa bile."""),
     "h_inodes": ("count files and directories instead of bytes (where did the inodes go)",
                  "bayt yerine dosya ve dizin say (inode'lar nereye gitti)"),
     "total_files": ("{n} files and directories", "{n} dosya ve dizin"),
+
+    # ---- watch: what grew
+    "grew_days": ("grew in the last {days} days: {what}", "son {days} günde büyüyenler: {what}"),
+    "grew_day": ("grew in the last {days} day: {what}", "son {days} günde büyüyen: {what}"),
+    "grew_needs_root": ("`sudo therapist watch` also says what grew", "neyin büyüdüğünü `sudo therapist watch` söyler"),
 }
