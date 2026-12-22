@@ -7,7 +7,7 @@ import os
 import threading
 import time
 
-from . import clean, common, grow, health, i18n, reflect, status, usage, watch
+from . import clean, common, deleted, grow, health, i18n, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -49,9 +49,10 @@ class App:
         fss = status.filesystems()
         arrays = status.raid_arrays()
         fc = watch.current_forecast(fss)
-        return {"fs": fss, "devs": status.block_devices(), "raid": arrays,
+        ghosts = deleted.find(fss)
+        return {"fs": fss, "devs": status.block_devices(), "raid": arrays, "deleted": ghosts,
                 "trend": {r["target"]: r for r in fc},
-                "warns": status.warnings(fss, arrays=arrays) + watch.warnings(fc)}
+                "warns": status.warnings(fss, arrays=arrays) + watch.warnings(fc) + deleted.warnings(ghosts)}
 
     def _load_watch(self):
         fss = status.filesystems()
@@ -140,6 +141,13 @@ class App:
                 for lvl, m in d["warns"]:
                     L.append(([(("✖ " if lvl == "crit" else "⚠ ") + m,
                                 curses.color_pair(RED if lvl == "crit" else YELLOW))], None))
+            if d.get("deleted"):
+                L.append(([], None))
+                L.append(([(_("del_title"), B), ("" if common.is_root() else "  " + _("del_own_only"), D)], None))
+                for g in d["deleted"][:deleted.SHOW]:
+                    L.append(([(f"{human(g['size']):>7}  ", curses.color_pair(YELLOW)),
+                               (f"{deleted.holders(g):<28} {g['path']}", 0)], None))
+                    L.append(([("         " + deleted.hint(g), curses.color_pair(CYAN))], None))
             if d.get("raid"):
                 L.append(([], None))
                 L.append(([(_("raid_title"), B)], None))

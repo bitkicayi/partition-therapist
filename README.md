@@ -78,6 +78,8 @@ anything that changes the disk drops out of the tui, runs where you can see it, 
 
 ```bash
 # how is everyone feeling. exits 1 if something is critical, for your cron jobs.
+# deleted files a process still holds open get their own section: df counts them, du can't see them
+# (without sudo, only your own processes)
 # software raid (mdadm) gets its own section: in sync, rebuilding, or missing a disk
 therapist status
 

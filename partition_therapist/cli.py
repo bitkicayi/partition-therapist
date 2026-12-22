@@ -8,7 +8,7 @@ import os
 import re
 import sys
 
-from . import __version__, clean, common, grow, health, i18n, prom, reflect, status, usage, watch
+from . import __version__, clean, common, deleted, grow, health, i18n, prom, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -66,10 +66,12 @@ def cmd_status(a) -> int:
     arrays = status.raid_arrays()
     fc = watch.current_forecast(fss)
     trend = {r["target"]: r for r in fc if r["trend"] != "unknown"}
-    warns = status.warnings(fss, arrays=arrays) + watch.warnings(fc)
+    ghosts = deleted.find(fss)
+    warns = status.warnings(fss, arrays=arrays) + watch.warnings(fc) + deleted.warnings(ghosts)
     rc = 1 if any(w[0] == "crit" for w in warns) else 0
     if a.json:
-        dump({"filesystems": fss, "devices": devs, "raid": arrays, "warnings": warns, "forecast": fc})
+        dump({"filesystems": fss, "devices": devs, "raid": arrays, "deleted": ghosts,
+              "warnings": warns, "forecast": fc})
         return rc
 
     print(c(_("fs_title"), "bold"))
@@ -97,6 +99,13 @@ def cmd_status(a) -> int:
         rc_col = {"ok": "green", "syncing": "yellow", "degraded": "red", "inactive": "red"}
         for ar in arrays:
             print(f"  {status.raid_row(ar):<48} {c(status.raid_label(ar), rc_col[status.raid_health(ar)])}")
+
+    if ghosts:
+        print(c("\n" + _("del_title"), "bold") + ("" if common.is_root() else "  " + c(_("del_own_only"), "dim")))
+        for g in ghosts[:deleted.SHOW]:
+            size = human(g['size'])
+            print(f"  {c(f'{size:>7}', 'yellow')}  {deleted.holders(g):<28} {g['path']}")
+            print(f"           {c(deleted.hint(g), 'cyan')}")
 
     print(c("\n" + _("warn_title"), "bold"))
     if not warns:

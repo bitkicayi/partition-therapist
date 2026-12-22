@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from . import clean, common, grow, health, reflect, status, usage, watch
+from . import clean, common, deleted, grow, health, reflect, status, usage, watch
 from .clean import Target
 from .grow import Proposal
 from .common import Saved
@@ -91,6 +91,11 @@ def history() -> list[dict]:
             "/srv/backup": [int(1.07 * T) - wobble, int(1.5 * T)],
         }})
     return out
+
+
+def ghosts(fss=None, min_size=0) -> list[dict]:
+    return [{"path": "/var/log/nginx/access.log.1", "size": int(1.4 * G), "mount": "/",
+             "procs": [{"pid": 812, "name": "nginx", "unit": "nginx.service"}]}]
 
 
 def block_devices() -> list[dict]:
@@ -264,6 +269,7 @@ def install() -> None:
     common.execute = _execute
     status.filesystems = filesystems
     status.block_devices = block_devices
+    deleted.find = ghosts
     status.raid_arrays = lambda path=None: []   # the demo server keeps it simple: no raid
     watch.history = lambda path=None: history()
     usage.scan = scan

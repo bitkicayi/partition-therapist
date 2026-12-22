@@ -431,4 +431,14 @@ ne kadar yer açılacak olsa bile."""),
     "done_enter": ("✔ done. press Enter…", "✔ tamamlandı. devam için Enter…"),
     "fail_enter": ("✖ finished with errors. press Enter…", "✖ hata ile bitti. devam için Enter…"),
     "install_first": (" install first: sudo apt install {pkgs}", " önce kurun: sudo apt install {pkgs}"),
+
+    # ---- deleted but still open
+    "del_title": ("DELETED BUT STILL OPEN (df counts these, du can't see them)",
+                  "SİLİNMİŞ AMA HÂLÂ AÇIK (df sayar, du göremez)"),
+    "del_more": (", and {n} more", " ve {n} süreç daha"),
+    "del_restart": ("sudo systemctl restart {unit}", "sudo systemctl restart {unit}"),
+    "del_close": ("close or restart {name}", "{name} uygulamasını kapat ya da yeniden başlat"),
+    "del_own_only": ("(only your own processes: sudo sees the rest)", "(yalnızca kendi süreçlerin: gerisini sudo görür)"),
+    "warn_deleted": ("{target}: {size} is held by deleted files that are still open",
+                     "{target}: {size}, silinmiş ama hâlâ açık dosyalarda tutuluyor"),
 }

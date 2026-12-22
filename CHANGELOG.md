@@ -2,6 +2,10 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## 0.9.0
+
+- `status` (and the tui) finds files that were deleted but are still held open, the usual reason `df` and `du` disagree. it names the process, how much it holds and what to restart, and warns from 500 mb on one filesystem. without root it only sees your own processes.
+
 ## 0.8.0
 
 - the tui gets a seventh tab, `watch`: the diary as a picture. the last 30 days of the filesystem under the cursor, then where it's heading over the next 14, up to the day it's full. no diary yet? it says how to start one.
