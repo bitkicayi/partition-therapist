@@ -2,6 +2,10 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## 0.10.1
+
+- security: `therapist` no longer runs python files from the directory you're standing in. the launcher of the `.deb` and of `make install` looked there before anywhere else, so a file named `json.py` in `/tmp` or an unpacked archive would run as you, or as root with `sudo therapist`. `PYTHONPATH` is ignored now too. every earlier version is affected; please update. `pipx` installs were not. if you turned on `watch --notify` with 0.10.0, run `therapist watch --notify on` once more to refresh its service.
+
 ## 0.10.0
 
 - `watch --notify on`: a desktop notification when a disk gets worse, for the laptop on your lap. an hourly look from a systemd timer that runs as you (no sudo, no network, no root diary needed): almost full, full soon at this rate, out of inodes, or a raid array that lost a disk. it speaks when things get worse, weekly while they stay critical, and not every time a disk wobbles around 95%. `--notify test` sends one now, `--notify off` removes the timer. `clean`'s suggestions are one command away, in the notification itself.

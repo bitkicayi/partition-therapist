@@ -1,0 +1,5 @@
+#!/bin/sh
+# -I: never import from the directory you happen to be in, or from PYTHONPATH. this runs under sudo.
+# -B: no bytecode, so removing the program leaves nothing behind.
+exec python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from partition_therapist.cli import main; sys.exit(main())' \
+    "@LIB@" "$@"

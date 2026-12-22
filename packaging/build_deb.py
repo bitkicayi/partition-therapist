@@ -12,12 +12,6 @@ import gen_docs
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = "usr/lib/partition-therapist"
 
-# no bytecode is written at runtime, so removing the package leaves nothing behind
-WRAPPER = """#!/bin/sh
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="/usr/lib/partition-therapist${PYTHONPATH:+:$PYTHONPATH}" \\
-    exec python3 -m partition_therapist "$@"
-"""
-
 
 def put(tree, rel, data, mode=0o644):
     path = os.path.join(tree, rel)
@@ -45,7 +39,8 @@ def main(version):
         for src in sorted(glob.glob(os.path.join(ROOT, "partition_therapist", "*.py"))):
             with open(src) as f:
                 put(tree, f"{LIB}/partition_therapist/{os.path.basename(src)}", f.read())
-        put(tree, "usr/bin/partition-therapist", WRAPPER, 0o755)
+        with open(os.path.join(ROOT, "packaging", "launcher")) as f:
+            put(tree, "usr/bin/partition-therapist", f.read().replace("@LIB@", f"/{LIB}"), 0o755)
         os.symlink("partition-therapist", os.path.join(tree, "usr/bin/therapist"))
         with open(os.path.join(ROOT, "LICENSE")) as f:
             put(tree, "usr/share/doc/partition-therapist/copyright", f.read())

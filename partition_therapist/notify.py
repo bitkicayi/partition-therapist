@@ -25,6 +25,8 @@ WARN_PCT, CRIT_PCT = 85.0, 95.0     # the same as status
 # A level is only forgotten once things are clearly better, so 94.9 -> 95.1 -> 94.9 is one notification.
 SLACK_PCT = 2.0
 SLACK_DAYS = 1.5
+# like packaging/launcher: this copy, and nothing from the current directory
+RUN = "import sys; sys.path.insert(0, sys.argv.pop(1)); from partition_therapist.cli import main; sys.exit(main())"
 LEVELS = (None, "warn", "crit")
 
 
@@ -170,8 +172,7 @@ StartLimitBurst=5
 
 [Service]
 Type=oneshot
-Environment={_quote("PYTHONPATH=" + os.path.dirname(pkg))}
-ExecStart=/usr/bin/python3 -m partition_therapist --lang {i18n.lang()} watch --notify check
+ExecStart=/usr/bin/python3 -I -B -c "{RUN}" {_quote(os.path.dirname(pkg)).replace("$", "$$")} --lang {i18n.lang()} watch --notify check
 Restart=on-failure
 RestartSec=1min
 TimeoutStartSec=2min

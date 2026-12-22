@@ -18,8 +18,7 @@ GEN := python3 -B packaging/gen_docs.py
 install:
 	install -d $(LIB)/partition_therapist $(BIN)
 	install -m644 partition_therapist/*.py $(LIB)/partition_therapist/
-	printf '#!/bin/sh\nPYTHONPATH="%s$${PYTHONPATH:+:$$PYTHONPATH}" exec python3 -m partition_therapist "$$@"\n' \
-		"$(PREFIX)/lib/partition-therapist" > $(BIN)/partition-therapist
+	sed 's|@LIB@|$(PREFIX)/lib/partition-therapist|' packaging/launcher > $(BIN)/partition-therapist
 	chmod 755 $(BIN)/partition-therapist
 	ln -sf partition-therapist $(BIN)/therapist
 	install -d $(UNITS)
