@@ -2,7 +2,7 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## unreleased
+## 0.10.0
 
 - `watch --notify on`: a desktop notification when a disk gets worse, for the laptop on your lap. an hourly look from a systemd timer that runs as you (no sudo, no network, no root diary needed): almost full, full soon at this rate, out of inodes, or a raid array that lost a disk. it speaks when things get worse, weekly while they stay critical, and not every time a disk wobbles around 95%. `--notify test` sends one now, `--notify off` removes the timer. `clean`'s suggestions are one command away, in the notification itself.
 
