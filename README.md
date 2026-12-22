@@ -164,6 +164,9 @@ when you've decided, `therapist reflect --apply 2 5` runs those two, showing eac
 | duplicates | files over 50 mb that are byte for byte the same (size, then both ends, then a full hash). keeps the oldest. hard links don't count; deleting one frees nothing. reading them doesn't count as you opening them: access times stay as they were |
 | steam games | over 1 gb, not played for 180 days, or never |
 | big logs | one log over 500 mb, in `/var/log` or a `*.log` in your home. something is shouting; the hint reads its last lines before silencing it |
+| ollama models | a model over 1 gb, one note each, counting only the layers no other tag uses. removed with `ollama rm` |
+| hugging face cache | a model or dataset over 1 gb, downloaded more than 30 days ago |
+| conda | environments over 300 mb (the package list is saved to `~/conda-<name>.yml` first), and downloaded package archives over 200 mb |
 | docker images | no container uses them, not even a stopped one, and they arrived over 90 days ago (pulled or tagged here, not built somewhere in 2020). the hint is a plain `docker image rm`: prune keeps a different calendar |
 
 ![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)

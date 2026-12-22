@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import calendar
 import hashlib
+import json
 import os
 import re
 import time
@@ -36,6 +37,10 @@ MIN_AVD = 1024**3
 AVD_IDLE_DAYS = 90
 GAME_IDLE_DAYS = 180
 IMAGE_IDLE_DAYS = 90
+MIN_MODEL = 1024**3            # an ai model / dataset worth mentioning
+HF_IDLE_DAYS = 30
+OLLAMA_DIRS = [".ollama/models", "/usr/share/ollama/.ollama/models"]   # your own, then the system service's
+CONDA_ROOTS = ["miniconda3", "anaconda3", "miniforge3", "mambaforge"]
 LOG_DIR = "/var/log"           # tests point this elsewhere
 STEAM_LIBS = [".local/share/Steam/steamapps", ".steam/steam/steamapps",
               ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"]
@@ -67,7 +72,7 @@ VSCODE_EXT_DIRS = [".vscode/extensions", ".vscode-server/extensions", ".cursor/e
 class Note:
     kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio | pio-cache
                        # | pio-build | build | vscode-ext | old-versions | avd | duplicate | steam | log | docker
-                       # | download-copies | forgotten-downloads
+                       # | download-copies | forgotten-downloads | ollama | huggingface | conda-env | conda-pkgs
     title: str
     size: int | None
     detail: str
@@ -453,7 +458,6 @@ _EXT = re.compile(r"^[\w-]+\.[\w.-]+?-\d+\.\d+")   # publisher.name-1.2.3[-platf
 
 def _vscode_ext_notes(home) -> list[Note]:
     """Extension folders the editor's own list no longer points at: replaced by an update, or uninstalled."""
-    import json
     out = []
     for rel in VSCODE_EXT_DIRS:
         d = os.path.join(home, rel)
@@ -695,6 +699,116 @@ def _docker_notes() -> list[Note]:
                  steps=[["docker", "image", "rm", *(r for r, _d in idle)]], root=common.is_root())]
 
 
+def _ollama_models(root: str) -> dict[str, tuple[float, dict[str, int]]]:
+    """name -> (when it was pulled, {blob digest: size}), read from the manifests; no server needed."""
+    out = {}
+    base = os.path.join(root, "manifests")
+    for d, _dirs, files in os.walk(base):
+        for tag in files:
+            path = os.path.join(d, tag)
+            parts = os.path.relpath(d, base).split(os.sep)     # registry / namespace / model
+            if len(parts) < 3:
+                continue
+            try:
+                with open(path) as f:
+                    m = json.load(f)
+                blobs = {x["digest"]: int(x["size"]) for x in [m.get("config"), *m.get("layers", [])] if x}
+                when = os.stat(path).st_mtime
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                continue
+            host, repo = parts[0], parts[1:]
+            if host == "registry.ollama.ai" and repo[0] == "library":
+                repo = repo[1:]
+            elif host != "registry.ollama.ai":
+                repo = [host, *repo]
+            out["/".join(repo) + ":" + tag] = (when, blobs)
+    return out
+
+
+def _ollama_notes(home) -> list[Note]:
+    if not have("ollama"):
+        return []
+    models = {}
+    for rel in OLLAMA_DIRS:
+        models.update(_ollama_models(os.path.join(home, rel)))   # join keeps an absolute rel as it is
+    used = defaultdict(int)
+    for _when, blobs in models.values():
+        for digest in blobs:
+            used[digest] += 1
+    out = []
+    for name, (when, blobs) in sorted(models.items()):
+        # only what goes away with it: layers another tag also uses stay on the disk
+        size = sum(s for digest, s in blobs.items() if used[digest] == 1)
+        if size < MIN_MODEL:
+            continue
+        out.append(Note("ollama", _("r_ollama", name=name), size,
+                        _("r_ollama_detail", days=int((time.time() - when) // 86400), name=name),
+                        steps=[["ollama", "rm", name]]))
+    return out
+
+
+def _huggingface_notes(home) -> list[Note]:
+    hub = os.path.join(home, ".cache/huggingface/hub")
+    out = []
+    try:
+        repos = sorted(e.path for e in os.scandir(hub) if e.is_dir(follow_symlinks=False))
+    except OSError:
+        return out
+    for repo in repos:
+        kind, _sep, name = os.path.basename(repo).partition("--")
+        if kind not in ("models", "datasets") or not name:
+            continue
+        days = _idle_days(os.path.join(repo, "blobs"))
+        if days < HF_IDLE_DAYS:
+            continue
+        size = du_bytes(repo)
+        if size >= MIN_MODEL:
+            out.append(Note("huggingface", _("r_hf_models" if kind == "models" else "r_hf_datasets", name=name.replace("--", "/")), size,
+                            _("r_hf_detail", days=days), steps=[["rm", "-rf", repo]]))
+    return out
+
+
+def _conda_notes(home) -> list[Note]:
+    out = []
+    roots = [os.path.join(home, r) for r in CONDA_ROOTS]
+    conda = next((p for r in roots if os.path.exists(p := os.path.join(r, "bin/conda"))), None) \
+        or ("conda" if have("conda") else None)
+    envs = []
+    for d in [os.path.join(r, "envs") for r in roots] + [os.path.join(home, ".conda/envs")]:
+        try:
+            envs += sorted(e.path for e in os.scandir(d) if os.path.isdir(os.path.join(e.path, "conda-meta")))
+        except OSError:
+            continue
+    for env in envs:
+        size = du_bytes(env)
+        if size < MIN_ENV:
+            continue
+        name = os.path.basename(env)
+        days = _days(os.path.join(env, "conda-meta"))     # when a package was last installed or removed
+        if conda:      # write down what was in it first (pip packages too), so it can come back
+            keep = os.path.join(home, f"conda-{name}.yml")
+            steps = [Saved([conda, "env", "export", "-p", env], to=keep, mode=0o644),
+                     [conda, "env", "remove", "-y", "-p", env]]
+            detail = _("r_conda_detail", days=days, file="~/" + os.path.basename(keep))
+        else:
+            steps = [["rm", "-rf", env]]
+            detail = _("r_conda_noconda", days=days)
+        out.append(Note("conda-env", _("r_conda_env", path=_tilde(env, home)), size, detail, steps=steps))
+    for r in roots:
+        pkgs, own = os.path.join(r, "pkgs"), os.path.join(r, "bin/conda")
+        if not os.path.isdir(pkgs) or not os.path.exists(own):
+            continue
+        # only the downloaded archives: unpacked packages are hard linked into the environments
+        try:
+            size = sum(e.stat().st_size for e in os.scandir(pkgs) if e.name.endswith((".conda", ".tar.bz2")))
+        except OSError:
+            continue
+        if size >= MIN_CACHE:
+            out.append(Note("conda-pkgs", _("r_conda_pkgs", path=_tilde(pkgs, home)), size,
+                            _("r_conda_pkgs_detail"), steps=[[own, "clean", "--tarballs", "-y"]]))
+    return out
+
+
 def notes() -> list[Note]:
     home = user_home()
     big: list[tuple[str, int]] = []
@@ -708,7 +822,8 @@ def notes() -> list[Note]:
                lambda: _pio_build_notes(home, pios), lambda: _build_notes(home, builds),
                lambda: _vscode_ext_notes(home), lambda: _old_version_notes(home), lambda: _avd_notes(home),
                lambda: _dup_notes(home, big), lambda: _steam_notes(home), lambda: _log_notes(home),
-               _docker_notes):
+               _docker_notes, lambda: _ollama_notes(home), lambda: _huggingface_notes(home),
+               lambda: _conda_notes(home)):
         try:
             out += fn()
         except Exception:  # a note that can't be written is not worth a crash

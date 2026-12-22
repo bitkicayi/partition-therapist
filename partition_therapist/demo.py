@@ -226,6 +226,8 @@ def notes() -> list[Note]:
              _("r_kernels_detail", list="6.8.0-31, 6.8.0-40, 6.8.0-45"),
              steps=[["apt-get", "purge", "linux-image-6.8.0-31-generic", "linux-modules-6.8.0-31-generic",
                      "linux-image-6.8.0-40-generic", "linux-modules-6.8.0-40-generic"]], root=True),
+        Note("ollama", _("r_ollama", name="llama3.1:8b"), int(4.6 * G),
+             _("r_ollama_detail", days=203, name="llama3.1:8b"), steps=[["ollama", "rm", "llama3.1:8b"]]),
         Note("trash", _("r_trash"), int(640 * M), _("r_trash_detail"), steps=[["gio", "trash", "--empty"]]),
         Note("docker", _("r_docker", n=4), int(2.3 * G),
              _("r_docker_detail", days=143, names="postgres:13, node:16 …"),
