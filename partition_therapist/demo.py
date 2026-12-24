@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from . import clean, common, deleted, grow, health, reflect, status, usage, watch
+from . import clean, common, deleted, grow, health, history as past, reflect, status, usage, watch
 from .clean import Target
 from .grow import Proposal
 from .common import Saved
@@ -103,6 +103,16 @@ def dir_history(path=None) -> list[dict]:
     then = {"/var/lib/docker": int(13.2 * G), "/var/log/nginx": int(1.4 * G), "/home/deniz": int(22.4 * G)}
     today = {"/var/lib/docker": int(19.4 * G), "/var/log/nginx": int(2.1 * G), "/home/deniz": int(22.45 * G)}
     return [{"t": now - 7 * 86400 + 3600, "dirs": {"/": then}}, {"t": now - 60, "dirs": {"/": today}}]
+
+
+def cleanups() -> list[dict]:
+    now = int(time.time())
+
+    def e(days, kind, key, est, freed):
+        return {"t": now - days * 86400, "kind": kind, "items": [key.split(":")[0]], "key": key,
+                "est": int(est), "freed": int(freed), "ok": True}
+    return [e(12, "clean", "journal", 3.1 * G, 3.0 * G), e(12, "clean", "docker", 5.2 * G, 6.1 * G),
+            e(40, "reflect", "app-cache:Firefox", 1.4 * G, 1.4 * G), e(41, "clean", "apt-cache", 800 * M, 790 * M)]
 
 
 def block_devices() -> list[dict]:
@@ -230,7 +240,7 @@ def notes() -> list[Note]:
                           to=f"{h}/projects/robot-arm/requirements-lock.txt", mode=0o644),
                     ["rm", "-rf", f"{h}/projects/robot-arm/.venv"]]),
         Note("app-cache", _("r_app_cache", app="Firefox"), int(1.1 * G), _("r_app_running", app="Firefox"),
-             steps=[["rm", "-rf", f"{h}/snap/firefox/common/.cache"]], blocked=_("r_app_running", app="Firefox")),
+             steps=[["rm", "-rf", f"{h}/snap/firefox/common/.cache"]], key="app-cache:Firefox", blocked=_("r_app_running", app="Firefox")),
         Note("download", _("r_download", name="ubuntu-24.04-desktop-amd64.iso"), int(5.7 * G),
              _("r_download_detail", days=341, dir="~/Downloads"),
              steps=[["rm", f"{h}/Downloads/ubuntu-24.04-desktop-amd64.iso"]]),
@@ -290,6 +300,7 @@ def install() -> None:
     status.raid_arrays = lambda path=None: []   # the demo server keeps it simple: no raid
     watch.history = lambda path=None: history()
     watch.dir_history = dir_history
+    past.events = cleanups
     usage.scan = scan
     health.check_all = check_all
     clean.targets = targets

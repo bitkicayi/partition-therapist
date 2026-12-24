@@ -7,7 +7,7 @@ import os
 import threading
 import time
 
-from . import clean, common, deleted, grow, health, i18n, reflect, status, usage, watch
+from . import clean, common, deleted, grow, health, history, i18n, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -483,9 +483,7 @@ class App:
                 [f"  • {x.name} (~{human(x.size)})" for x in chosen] + ["", _("total_approx", size=human(total))]
         if not self.dialog(lines):
             return
-        steps = [s for x in chosen for s in x.steps]
-        common.log("CLEAN " + ",".join(x.id for x in chosen) + f" est={total}")
-        self.run_steps(_("what_clean"), steps)
+        self.run_steps(_("what_clean"), [], run=lambda: all(history.clean_target(x)[0] for x in chosen))
         self.clean_sel.clear()
         self.reload_all()
 
@@ -500,9 +498,7 @@ class App:
             lines += [f"      $ {common.show(s)}" for s in n.steps]
         if not self.dialog(lines):
             return
-        common.log("REFLECT " + ",".join(n.kind for n in chosen) + f" est={sum(n.size or 0 for n in chosen)}")
-        self.run_steps(_("tab_reflect"), [s for n in chosen for s in n.steps],
-                       run=lambda: all(reflect.execute(n) for n in chosen))
+        self.run_steps(_("tab_reflect"), [], run=lambda: all(history.reflect_note(n)[0] for n in chosen))
         self.reflect_sel.clear()
         self.reload_all()
 

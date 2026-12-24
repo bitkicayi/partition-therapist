@@ -114,6 +114,9 @@ therapist reflect --apply 2 5
 # how fast things are getting worse, from a daily diary. exits 1 if something fills up within --days (14)
 therapist watch
 
+# what you let go of, when, and what quietly came back (and how fast)
+therapist history
+
 # lost? the help has examples. help clean (or any other) goes into detail
 therapist help
 

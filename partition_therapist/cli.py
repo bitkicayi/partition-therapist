@@ -7,8 +7,9 @@ import shlex
 import os
 import re
 import sys
+import time
 
-from . import __version__, clean, common, deleted, grow, health, i18n, notify, prom, reflect, status, usage, watch
+from . import __version__, clean, common, deleted, grow, health, history, i18n, notify, prom, reflect, status, usage, watch
 from .common import human
 from .i18n import _
 
@@ -213,14 +214,9 @@ def cmd_clean(a) -> int:
     for t in chosen:
         if not a.yes and not confirm("\n" + _("clean_ask", name=t.name, size=human(t.size))):
             continue
-        common.log(f"CLEAN {t.id} est={t.size}")
-        before = _free_space()
-        done = common.execute(t.steps)
+        done, got = history.clean_target(t)
         ok &= done
-        got = max(0, _free_space() - before)
         freed, ran = freed + got, ran + 1
-        if not common.DEMO:
-            common.log(f"FREED {t.id} {got}")
         kw = dict(name=t.name, size=human(t.size), log=common.log_path(), freed=human(got))
         if not done:
             print(c("\n" + _("clean_failed", **kw), "red"))
@@ -240,14 +236,6 @@ def _trend_cell(r) -> str:
     elif r["trend"] == "shrinking":
         col = "green"
     return "  " + c(watch.arrow(r), col)
-
-
-def _free_space() -> int:
-    """What df would call available, summed over real filesystems. The estimate's honest twin."""
-    try:
-        return sum(f["avail"] for f in status.filesystems())
-    except Exception:  # measuring must never break cleaning
-        return 0
 
 
 def cmd_grow(a) -> int:
@@ -367,12 +355,7 @@ def _reflect_apply(ns, picks) -> int:
             print("    " + c("$ " + common.show(s), "cyan"))
         if not confirm(_("reflect_ask")):
             continue
-        common.log(f"REFLECT {n.kind} est={n.size}")
-        before = _free_space()
-        done = reflect.execute(n)
-        got = max(0, _free_space() - before)
-        if not common.DEMO:
-            common.log(f"FREED reflect {got}")
+        done, got = history.reflect_note(n)
         ok &= done
         if done:
             msg = _("reflect_ran_demo", i=i, title=n.title) if common.DEMO else \
@@ -465,6 +448,37 @@ def cmd_watch(a) -> int:
     if not common.DEMO and watch.locked_out():
         print(c("\n  " + _("grew_needs_root"), "dim"))
     return 1 if soon else 0
+
+
+def cmd_history(a) -> int:
+    evs = history.events()
+    back = history.came_back(evs)
+    if a.json:
+        dump({"events": evs, "came_back": back})
+        return 0
+    print(c(_("hist_title"), "bold"))
+    if not evs:
+        print("  " + _("hist_none"))
+        return 0
+    for e in evs[: a.top]:
+        day = time.strftime("%Y-%m-%d %H:%M", time.localtime(e["t"]))
+        size = human(e["freed"]) if e["freed"] is not None else "~" + human(e["est"])
+        what = watch.tilde(e["key"]) if e["key"] else ", ".join(e["items"])
+        tail = "" if e["ok"] else "  " + c(_("hist_failed"), "red")
+        print(f"  {day}  {c(f'{size:>7}', 'green')}  {c(e['kind'].ljust(7), 'dim')}  {what}{tail}")
+    if len(evs) > a.top:
+        print("  " + c(_("hist_more", n=len(evs) - a.top), "dim"))
+    print("\n  " + c(_("hist_total", n=len(evs), size=human(sum(e["freed"] or 0 for e in evs))), "bold"))
+    if any(e["freed"] is None for e in evs):
+        print("  " + c(_("hist_estimate"), "dim"))
+    if back:
+        print(c("\n" + _("hist_back_title"), "bold"))
+        for r in back:
+            rate = _("hist_rate", rate=human(r["per_day"])) if r["per_day"] else ""
+            age = _("hist_today") if r["days"] < 1 else _("hist_days", days=round(r["days"]))
+            size = human(r["size"])
+            print(f"  {c(f'{size:>7}', 'yellow')}  {watch.tilde(r['key'])}  {c(age + rate, 'dim')}")
+    return 0
 
 
 def cmd_tui(_a) -> int:
@@ -569,6 +583,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--prom", metavar="FILE", help=_("h_prom"))
     s.add_argument("--notify", choices=("on", "off", "test", "check"), help=_("h_notify"))
     s.add_argument("--days", type=int, default=14, metavar="N", help=_("h_watch_days"))
+    s.add_argument("--json", action="store_true", help=_("h_json"))
+
+    s = add("history", "h_history", cmd_history)
+    s.add_argument("-n", "--top", type=int, default=20, help=_("h_top"))
     s.add_argument("--json", action="store_true", help=_("h_json"))
 
     add("tui", "h_tui", cmd_tui)

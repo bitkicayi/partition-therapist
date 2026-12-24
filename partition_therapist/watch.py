@@ -241,13 +241,13 @@ def grew(target: str, sources: list[list[dict]] | None = None) -> dict | None:
     return None
 
 
-def _tilde(path: str) -> str:
+def tilde(path: str) -> str:
     home = common.user_home().rstrip("/")
     return "~" + path[len(home):] if path.startswith(home + "/") else path
 
 
 def grew_line(g: dict) -> str:
-    what = ", ".join(f"{_tilde(d['path'])} +{human(d['grew'])}" for d in g["dirs"])
+    what = ", ".join(f"{tilde(d['path'])} +{human(d['grew'])}" for d in g["dirs"])
     days = max(1, round(g["days"]))
     return _("grew_day" if days == 1 else "grew_days", days=days, what=what)
 

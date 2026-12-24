@@ -115,6 +115,7 @@ MSG: dict[str, tuple[str, str]] = {
   sudo therapist grow            the part of itself it never knew it had
   therapist reflect              what it thinks you should think about
   therapist watch                how fast things are getting worse
+  therapist history              what you let go of, and what came back
   therapist help clean           more about one of them
   therapist --demo               a made-up patient, for trying it out
 
@@ -127,6 +128,7 @@ no matter how much space that would free up.""", """örnekler:
   sudo therapist grow            kendisinde olduğunu bilmediği kısım
   therapist reflect              üzerine düşünmen gerektiğini düşündükleri
   therapist watch                işler ne hızla kötüye gidiyor
+  therapist history              nelerden vazgeçtin, hangileri geri geldi
   therapist help clean           bunlardan biri hakkında daha fazlası
   therapist --demo               denemek için uydurma bir hasta
 
@@ -476,6 +478,21 @@ ne kadar yer açılacak olsa bile."""),
     "h_inodes": ("count files and directories instead of bytes (where did the inodes go)",
                  "bayt yerine dosya ve dizin say (inode'lar nereye gitti)"),
     "total_files": ("{n} files and directories", "{n} dosya ve dizin"),
+
+    # ---- history
+    "h_history": ("what you let go of, when, and what came back", "nelerden ne zaman vazgeçtin ve hangileri geri geldi"),
+    "hist_title": ("PAST SESSIONS", "GEÇMİŞ SEANSLAR"),
+    "hist_none": ("nothing yet. you haven't let go of anything together.",
+                  "henüz bir şey yok. birlikte hiçbir şeyden vazgeçmediniz."),
+    "hist_failed": ("didn't finish", "yarım kaldı"),
+    "hist_more": ("… and {n} older (-n shows more)", "… ve daha eski {n} kayıt (-n ile fazlası)"),
+    "hist_total": ("{n} cleanups, {size} measured by the disk", "{n} temizlik, diskin ölçtüğü: {size}"),
+    "hist_estimate": ("~ is an estimate: older versions didn't always measure",
+                      "~ tahmindir: eski sürümler her zaman ölçmüyordu"),
+    "hist_back_title": ("BACK AGAIN", "GERİ GELENLER"),
+    "hist_days": ("{days} days after you cleaned it", "temizledikten {days} gün sonra"),
+    "hist_today": ("within a day of cleaning it", "temizleyeli bir gün olmadan"),
+    "hist_rate": (", about {rate} a day", ", günde yaklaşık {rate}"),
 
     # ---- snapshots, and the part ext4 keeps for root
     "fs_reserved": ("free, but kept for root by ext4: {list}", "boş ama ext4 root'a ayırmış: {list}"),
