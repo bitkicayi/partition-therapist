@@ -2,7 +2,7 @@
 
 the patient's file. strictly confidential, except it's on github.
 
-## unreleased
+## 0.11.0
 
 - the desktop notification names the culprit: "grew in the last 7 days: ~/.cache/BraveSoftware +2.1G". with `watch --notify` on, the hourly look also writes down, once a day, how big the large directories in your home are (`~/.local/state/partition-therapist/home.jsonl`, readable only by you). `therapist watch` without sudo uses the same notes. two pages a day apart, then it knows.
 - click the notification and the therapist opens, in a terminal, on its tui. it's in the applications menu now too. (`.deb` and `make install`; on gnome the whole notification is the button.)
