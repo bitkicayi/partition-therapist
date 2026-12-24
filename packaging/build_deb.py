@@ -30,10 +30,10 @@ def tree_size_kib(tree):
     return (total + 1023) // 1024
 
 
-def main(version):
+def main(version, dist=os.path.join(ROOT, "dist")):
     os.umask(0o022)   # 755 directories in the package, whatever the builder's umask
-    os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
-    out = os.path.join(ROOT, "dist", f"partition-therapist_{version}_all.deb")
+    os.makedirs(dist, exist_ok=True)
+    out = os.path.join(dist, f"partition-therapist_{version}_all.deb")
     with tempfile.TemporaryDirectory() as tree:
         os.chmod(tree, 0o755)
         for src in sorted(glob.glob(os.path.join(ROOT, "partition_therapist", "*.py"))):
@@ -74,8 +74,8 @@ def main(version):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not sys.argv[1]:
-        sys.exit("usage: build_deb.py VERSION")
+    if len(sys.argv) not in (2, 3) or not sys.argv[1]:
+        sys.exit("usage: build_deb.py VERSION [FOLDER]")
     if not shutil.which("dpkg-deb"):
         sys.exit("dpkg-deb is missing (it comes with dpkg, so: not on debian/ubuntu?)")
-    main(sys.argv[1])
+    main(*sys.argv[1:])

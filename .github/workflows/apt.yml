@@ -1,0 +1,40 @@
+name: apt
+
+# publishes the latest release as a signed apt repository on github pages. release.yml starts it.
+# needs the APT_SIGNING_KEY secret (an armored private key) and pages set to "github actions".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: apt
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern 'partition-therapist_[0-9]*_all.deb' --dir debs
+      - name: build and sign
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils gpg
+          printf '%s' "$APT_SIGNING_KEY" | gpg --batch --import
+          key="$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}')"
+          test -n "$key" || { echo "APT_SIGNING_KEY holds no private key"; exit 1; }
+          python3 packaging/apt_repo.py "$key" "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}" debs site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v5

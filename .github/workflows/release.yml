@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write     # to start apt.yml
 
 jobs:
   deb:
@@ -44,3 +45,8 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --title "$TITLE" --notes-file notes.md
           gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber
+      - name: tell the apt repository
+        if: vars.APT_REPO == 'on'     # set once the signing key and pages are in place
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run apt.yml --ref main
