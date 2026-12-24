@@ -151,6 +151,7 @@ def check(now: float | None = None) -> tuple[int, int]:
 def send(title: str, body: str, level: str | None = "warn") -> bool:
     """One desktop notification. The desktop reads the body as markup, so it is escaped."""
     argv = ["notify-send", "-a", "partition-therapist", "-i", "drive-harddisk",
+            "-h", "string:desktop-entry:partition-therapist",      # a click opens our .desktop file: the tui
             "-u", "critical" if level == "crit" else "normal", "--", title, html.escape(body, quote=False)]
     try:    # not common.run: under LC_ALL=C notify-send refuses anything that isn't ascii
         return subprocess.run(argv, env=dict(os.environ, LC_ALL="C.UTF-8"), timeout=15,

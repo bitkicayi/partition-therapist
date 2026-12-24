@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=partition-therapist
+GenericName=Disk therapy
+GenericName[tr]=Disk terapisi
+Comment=How full the disks are, and what they could let go of
+Comment[tr]=Diskler ne kadar dolu ve nelerden vazgeçebilir
+Exec=@BIN@/partition-therapist tui
+Icon=drive-harddisk
+Terminal=true
+Categories=System;Filesystem;
+Keywords=disk;space;clean;storage;
+Keywords[tr]=disk;alan;temizlik;depolama;

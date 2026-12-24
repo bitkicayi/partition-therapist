@@ -54,6 +54,18 @@ class DebTest(unittest.TestCase):
         self.assertEqual(rows[f"{fish}/partition-therapist.fish"], "-rw-r--r--")
         self.assertTrue(rows[f"{fish}/therapist.fish"].startswith("l"))
 
+    def test_the_desktop_file_opens_the_tui(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["dpkg-deb", "-x", self.deb, d], check=True)
+            path = os.path.join(d, "usr/share/applications/partition-therapist.desktop")
+            with open(path) as f:
+                text = f.read()
+            self.assertIn("Exec=/usr/bin/partition-therapist tui\n", text)
+            self.assertIn("Terminal=true\n", text)
+            if shutil.which("desktop-file-validate"):
+                p = subprocess.run(["desktop-file-validate", path], capture_output=True, text=True)
+                self.assertEqual((p.returncode, p.stdout), (0, ""))
+
     def test_timer_ships_disabled_and_points_at_usr_bin(self):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["dpkg-deb", "-R", self.deb, d], check=True)

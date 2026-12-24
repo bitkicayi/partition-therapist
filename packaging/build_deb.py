@@ -56,6 +56,8 @@ def main(version):
         fish = "usr/share/fish/vendor_completions.d"
         put(tree, f"{fish}/partition-therapist.fish", gen_docs.fish_completion())
         os.symlink("partition-therapist.fish", os.path.join(tree, fish, "therapist.fish"))
+        with open(os.path.join(ROOT, "packaging", "partition-therapist.desktop")) as f:
+            put(tree, "usr/share/applications/partition-therapist.desktop", f.read().replace("@BIN@", "/usr/bin"))
         for extra in sorted(glob.glob(os.path.join(ROOT, "packaging", "systemd", "*"))):
             with open(extra) as f:
                 put(tree, f"usr/lib/systemd/system/{os.path.basename(extra)}", f.read().replace("@BIN@", "/usr/bin"))
