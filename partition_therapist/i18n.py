@@ -477,6 +477,19 @@ ne kadar yer açılacak olsa bile."""),
                  "bayt yerine dosya ve dizin say (inode'lar nereye gitti)"),
     "total_files": ("{n} files and directories", "{n} dosya ve dizin"),
 
+    # ---- snapshots, and the part ext4 keeps for root
+    "fs_reserved": ("free, but kept for root by ext4: {list}", "boş ama ext4 root'a ayırmış: {list}"),
+    "r_timeshift": ("{n} timeshift snapshots", "{n} Timeshift anlık görüntüsü"),
+    "r_btrfs_snaps": ("{n} btrfs snapshots on {mount}", "{mount} üzerinde {n} btrfs anlık görüntüsü"),
+    "r_lvm_snaps": ("{n} lvm snapshots ({names})", "{n} LVM anlık görüntüsü ({names})"),
+    "r_zfs_snaps": ("{n} zfs snapshots", "{n} ZFS anlık görüntüsü"),
+    "r_snap_detail": ("oldest: {oldest}. deleted files stay on the disk while a snapshot remembers them. keep the ones you'd go back to",
+                      "en eskisi: {oldest}. bir anlık görüntü hatırladıkça silinen dosyalar diskte kalır. geri döneceklerini tut"),
+    "r_snap_nosize": ("with sudo it can tell the size", "boyutunu sudo ile söyleyebilir"),
+    "r_reserve": ("ext4 keeps {size} of {target} for root", "ext4, {target} üzerinde {size} yeri root'a ayırıyor"),
+    "r_reserve_detail": ("useful on a system disk, mostly idle on a data disk. this leaves 1%; `tune2fs -m 5` puts it back",
+                         "sistem diskinde işe yarar, veri diskinde çoğu zaman boş durur. bu %1 bırakır; `tune2fs -m 5` geri alır"),
+
     # ---- watch: desktop notifications
     "h_notify": ("desktop notifications when a disk gets worse: on, off, or test. check is what the hourly timer runs",
                  "disk kötüleşince masaüstü bildirimi: on (aç), off (kapat) ya da test (dene). check, saatlik zamanlayıcının çalıştırdığı"),

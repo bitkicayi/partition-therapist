@@ -137,6 +137,9 @@ class App:
                            *self.bar(f["use_pct"]), (f" {f['use_pct']:5.1f}%  ", self.pc(f["use_pct"])),
                            (f"{watch.arrow(d['trend'].get(f['target'])):<11}", self.trend_attr(d["trend"].get(f["target"]))),
                            (ino, self.pc(f["inode_pct"]))], None))
+            kept = [f"{f['target']} {human(f['reserved'])}" for f in d["fs"] if f.get("reserved", 0) >= 1024**3]
+            if kept:
+                L.append(([(_("fs_reserved", list=", ".join(kept)), D)], None))
             if d["warns"]:
                 L.append(([], None))
                 for lvl, m in d["warns"]:

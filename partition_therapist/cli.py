@@ -84,6 +84,10 @@ def cmd_status(a) -> int:
               f"{human(f['avail']):>7}  {bar(f['use_pct'])} {f['use_pct']:>5.1f}% "
               f"{c(f'{ino:>6}', pct_color(f['inode_pct']))}{_trend_cell(trend.get(f['target'])) if trend else ''}{ro}")
 
+    kept = [f"{f['target']} {human(f['reserved'])}" for f in fss if f.get("reserved", 0) >= 1024**3]
+    if kept:
+        print("  " + c(_("fs_reserved", list=", ".join(kept)), "dim"))
+
     print(c("\n" + _("dev_title"), "bold"))
     for depth, d in status.flatten(devs):
         name = "  " * depth + ("└─" if depth else "") + d["name"]

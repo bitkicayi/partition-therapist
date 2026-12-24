@@ -44,6 +44,8 @@ def filesystems() -> list[dict]:
             "size": total,
             "used": used,
             "avail": free,
+            # what ext4 keeps for root (5% unless told otherwise): free, but not for you
+            "reserved": max(0, st.f_bfree - st.f_bavail) * st.f_frsize if fs["fstype"].startswith("ext") else 0,
             "use_pct": round(100 * used / (used + free), 1) if (used + free) else 0.0,
             "inodes": ino_total,
             "inodes_used": ino_used,

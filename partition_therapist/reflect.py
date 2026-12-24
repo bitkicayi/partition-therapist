@@ -15,7 +15,7 @@ import time
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
-from . import common
+from . import common, status, watch
 from .common import Saved, du_bytes, have, parse_size, run, show, user_home
 from .i18n import _
 
@@ -41,6 +41,9 @@ MIN_MODEL = 1024**3            # an ai model / dataset worth mentioning
 HF_IDLE_DAYS = 30
 OLLAMA_DIRS = [".ollama/models", "/usr/share/ollama/.ollama/models"]   # your own, then the system service's
 CONDA_ROOTS = ["miniconda3", "anaconda3", "miniforge3", "mambaforge"]
+TIMESHIFT_DIRS = ["/timeshift/snapshots", "/run/timeshift/backup/timeshift/snapshots"]   # tests point this elsewhere
+MIN_RESERVE = 1024**3          # what `tune2fs -m 1` would have to give back
+SYSTEM_MOUNTS = ("/", "/boot", "/usr", "/var", "/tmp", "/opt")   # here the reserve earns its keep
 LOG_DIR = "/var/log"           # tests point this elsewhere
 STEAM_LIBS = [".local/share/Steam/steamapps", ".steam/steam/steamapps",
               ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"]
@@ -78,6 +81,7 @@ class Note:
     kind: str          # env | app-cache | download | trash | kernels | flatpak-gl | platformio | pio-cache
                        # | pio-build | build | vscode-ext | old-versions | avd | duplicate | steam | log | docker
                        # | download-copies | forgotten-downloads | ollama | huggingface | conda-env | conda-pkgs
+                       # | snapshots | reserve
     title: str
     size: int | None
     detail: str
@@ -636,6 +640,78 @@ def _steam_notes(home) -> list[Note]:
     return out
 
 
+def _snapshot_notes() -> list[Note]:
+    """Snapshots hold on to files that were deleted since. Only pointed at: which one to keep is yours."""
+    out = _timeshift_notes()
+    if have("zfs"):
+        rows = [ln.split("\t") for ln in run(["zfs", "list", "-Hp", "-t", "snapshot", "-o", "name,used,creation",
+                                              "-s", "creation"]).stdout.splitlines()]
+        rows = [r for r in rows if len(r) == 3 and r[1].isdigit() and r[2].isdigit()]
+        if rows:     # "used" is what only that snapshot holds; shared blocks come on top
+            out.append(_snap_note("zfs", _("r_zfs_snaps", n=len(rows)), sum(int(r[1]) for r in rows),
+                                  _day(int(rows[0][2])), "zfs list -t snapshot -o name,used,creation"))
+    if not common.is_root():       # lvm and btrfs only talk to root
+        return out
+    if have("lvs"):
+        data = common.run_json(["lvs", "--reportformat", "json", "--units", "b", "--nosuffix", "-O", "lv_time", "-o",
+                                "lv_name,vg_name,origin,lv_attr,lv_size,data_percent,lv_time"]) or {}
+        lvs = [v for r in data.get("report", []) for v in r.get("lv", []) if v.get("origin")]
+        # a classic snapshot takes its whole size from the group; a thin one only what it filled
+        size = sum(float(v["lv_size"]) * (1 if v["lv_attr"][:1] in "sS" else float(v["data_percent"] or 0) / 100)
+                   for v in lvs if v["lv_attr"][:1] in "sSV")
+        lvs = [v for v in lvs if v["lv_attr"][:1] in "sSV"]
+        if lvs:
+            names = ", ".join(f"{v['vg_name']}/{v['lv_name']}" for v in lvs[:3]) + (" …" if len(lvs) > 3 else "")
+            out.append(_snap_note("lvm", _("r_lvm_snaps", n=len(lvs), names=names), int(size),
+                                  lvs[0]["lv_time"][:10], "lvs -o lv_name,vg_name,origin,lv_size,data_percent,lv_time"))
+    if have("btrfs"):
+        for f in status.filesystems():
+            if f["fstype"] != "btrfs":
+                continue
+            made = re.findall(r"\botime (\d{4}-\d\d-\d\d)", run(["btrfs", "subvolume", "list", "-s", f["target"]]).stdout)
+            if made:
+                out.append(_snap_note(f"btrfs:{f['target']}", _("r_btrfs_snaps", n=len(made), mount=f["target"]), None,
+                                      min(made), "snapper list" if have("snapper") else
+                                      show(["btrfs", "subvolume", "list", "-s", f["target"]])))
+    return out
+
+
+def _day(t: float) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(t))
+
+
+def _snap_note(what: str, title: str, size: int | None, oldest: str, hint: str, more: str = "") -> Note:
+    sudo = "" if common.is_root() or what == "zfs" else "sudo "
+    return Note("snapshots", title, size, _("r_snap_detail", oldest=oldest) + more, hint=sudo + hint,
+                key=f"snapshots:{what}")
+
+
+def _timeshift_notes() -> list[Note]:
+    for d in TIMESHIFT_DIRS:       # the second one is only there while timeshift has its disk mounted
+        try:
+            names = sorted(n for n in os.listdir(d) if re.match(r"\d{4}-\d\d-\d\d_", n))
+        except OSError:
+            continue
+        if names:       # unchanged files are hard links between snapshots: count each once
+            parent = os.path.dirname(d)
+            size = watch.dir_sizes(parent, 1).get(d) if common.is_root() else None
+            return [_snap_note("timeshift", _("r_timeshift", n=len(names)), size, names[0][:10], "timeshift --list",
+                               "" if common.is_root() else ". " + _("r_snap_nosize"))]
+    return []
+
+
+def _reserve_notes() -> list[Note]:
+    out = []
+    for f in status.filesystems():
+        gain = f["reserved"] - f["size"] // 100
+        if f["readonly"] or f["target"] in SYSTEM_MOUNTS or gain < MIN_RESERVE or not f["source"].startswith("/dev/"):
+            continue
+        out.append(Note("reserve", _("r_reserve", size=common.human(f["reserved"]), target=f["target"]), gain,
+                        _("r_reserve_detail"), steps=[["tune2fs", "-m", "1", f["source"]]], root=True,
+                        key=f"reserve:{f['target']}"))
+    return out
+
+
 def _log_notes(home) -> list[Note]:
     out = []
     me = common.sudo_user()     # root can write everywhere; under sudo the question is whose file it is
@@ -884,7 +960,7 @@ def all_notes() -> list[Note]:
                lambda: _vscode_ext_notes(home), lambda: _old_version_notes(home), lambda: _avd_notes(home),
                lambda: _dup_notes(home, big), lambda: _steam_notes(home), lambda: _log_notes(home),
                _docker_notes, lambda: _ollama_notes(home), lambda: _huggingface_notes(home),
-               lambda: _conda_notes(home)):
+               lambda: _conda_notes(home), _snapshot_notes, _reserve_notes):
         try:
             out += fn()
         except Exception:  # a note that can't be written is not worth a crash

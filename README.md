@@ -173,6 +173,8 @@ something you're keeping on purpose? `therapist reflect --ignore 3` (or `i` in t
 | ollama models | a model over 1 gb, one note each, counting only the layers no other tag uses. removed with `ollama rm` |
 | hugging face cache | a model or dataset over 1 gb, downloaded more than 30 days ago |
 | conda | environments over 300 mb (the package list is saved to `~/conda-<name>.yml` first, never over an existing file), and downloaded package archives over 200 mb |
+| snapshots | timeshift, btrfs (snapper included), lvm and zfs: how many, since when, and how much they hold when that can be known. the usual answer to "i deleted it and nothing happened". only pointed at, never deleted for you. mostly needs `sudo` |
+| ext4's share for root | 5% of every ext4 disk is kept for root. on a data disk that gives back over 1 gb, the note offers `tune2fs -m 1`. never on `/`, `/var` and friends, where it earns its keep; `status` just mentions it there |
 | docker images | no container uses them, not even a stopped one, and they arrived over 90 days ago (pulled or tagged here, not built somewhere in 2020). the hint is a plain `docker image rm`: prune keeps a different calendar |
 
 ![reflect: a 4.6 gb venv without a lock file, a 5.7 gb iso from last year, three spare kernels](docs/reflect.png)

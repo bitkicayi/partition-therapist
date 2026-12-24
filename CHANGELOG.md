@@ -6,6 +6,7 @@ the patient's file. strictly confidential, except it's on github.
 
 - the desktop notification names the culprit: "grew in the last 7 days: ~/.cache/BraveSoftware +2.1G". with `watch --notify` on, the hourly look also writes down, once a day, how big the large directories in your home are (`~/.local/state/partition-therapist/home.jsonl`, readable only by you). `therapist watch` without sudo uses the same notes. two pages a day apart, then it knows.
 - click the notification and the therapist opens, in a terminal, on its tui. it's in the applications menu now too. (`.deb` and `make install`; on gnome the whole notification is the button.)
+- `reflect` finds what hides: timeshift, btrfs, lvm and zfs snapshots that keep deleted files alive (it points, you decide), and the 5% ext4 keeps for root on data disks. `status` says how much of the free space is root's.
 
 ## 0.10.1
 
