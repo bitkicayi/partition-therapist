@@ -509,5 +509,6 @@ ne kadar yer açılacak olsa bile."""),
     # ---- watch: what grew
     "grew_days": ("grew in the last {days} days: {what}", "son {days} günde büyüyenler: {what}"),
     "grew_day": ("grew in the last {days} day: {what}", "son {days} günde büyüyen: {what}"),
-    "grew_needs_root": ("`sudo therapist watch` also says what grew", "neyin büyüdüğünü `sudo therapist watch` söyler"),
+    "grew_needs_root": ("`sudo therapist watch` also sees what grew outside your home",
+                         "ev klasörünün dışında neyin büyüdüğünü `sudo therapist watch` söyler"),
 }

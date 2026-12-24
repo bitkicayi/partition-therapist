@@ -204,9 +204,10 @@ therapist watch --notify on     # as yourself, no sudo. off removes it, test sen
 
 > **The disk is almost full**
 > / is 96% full, 3.2G left. Full in ~6 days at this rate.
+> grew in the last 7 days: ~/.cache/BraveSoftware +2.1G
 > What could go: therapist clean -v
 
-an hourly systemd user timer looks at space, inodes and raid. you hear from it when something gets worse, once a week while it stays critical, and otherwise not at all. it doesn't need the diary; with one, it also warns before the disk is full. nothing leaves the machine. needs `notify-send` (`libnotify-bin`). turn it off before you uninstall, or the timer stays behind in `~/.config/systemd/user` doing nothing.
+an hourly systemd user timer looks at space, inodes and raid. you hear from it when something gets worse, once a week while it stays critical, and otherwise not at all. it doesn't need the diary; with one, it also warns before the disk is full. what grew comes from a daily note about your own home (`~/.local/state/partition-therapist/home.jsonl`, 35 days, readable only by you), so `therapist watch` can name names without sudo too. nothing leaves the machine. needs `notify-send` (`libnotify-bin`). turn it off before you uninstall, or the timer stays behind in `~/.config/systemd/user` doing nothing.
 
 ### telling prometheus
 

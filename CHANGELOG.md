@@ -2,6 +2,10 @@
 
 the patient's file. strictly confidential, except it's on github.
 
+## unreleased
+
+- the desktop notification names the culprit: "grew in the last 7 days: ~/.cache/BraveSoftware +2.1G". with `watch --notify` on, the hourly look also writes down, once a day, how big the large directories in your home are (`~/.local/state/partition-therapist/home.jsonl`, readable only by you). `therapist watch` without sudo uses the same notes. two pages a day apart, then it knows.
+
 ## 0.10.1
 
 - security: `therapist` no longer runs python files from the directory you're standing in. the launcher of the `.deb` and of `make install` looked there before anywhere else, so a file named `json.py` in `/tmp` or an unpacked archive would run as you, or as root with `sudo therapist`. `PYTHONPATH` is ignored now too. every earlier version is affected; please update. `pipx` installs were not. if you turned on `watch --notify` with 0.10.0, run `therapist watch --notify on` once more to refresh its service.

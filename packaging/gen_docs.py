@@ -62,7 +62,8 @@ TEXT = {
                ("/var/lib/partition\\-therapist/history.jsonl", "the diary \\fBwatch\\fR reads; one line a day"),
                ("/var/lib/partition\\-therapist/dirs.jsonl", "sizes of the big directories, for what grew; root only"),
                ("/var/lib/partition\\-therapist/backups/", "partition tables and lvm metadata, saved before \\fBgrow\\fR"),
-               ("~/.local/state/partition\\-therapist/", "the same, when it runs without root"),
+               ("~/.local/state/partition\\-therapist/", "the same, when it runs without root; "
+                "\\fIhome.jsonl\\fR is what the notifications know about your home"),
                ("~/.config/systemd/user/partition\\-therapist\\-notify.*", "the timer behind \\fBwatch \\-\\-notify on\\fR")],
         exit=[("0", "nothing critical"), ("1", "something critical (status, health), something filling up "
               "within \\fB\\-\\-days\\fR (watch), or a change that failed"), ("2", "a command line it didn't understand")],
@@ -78,7 +79,8 @@ TEXT = {
                ("/var/lib/partition\\-therapist/history.jsonl", "\\fBwatch\\fR'ın okuduğu defter; günde bir satır"),
                ("/var/lib/partition\\-therapist/dirs.jsonl", "büyük dizinlerin boyutları, neyin büyüdüğü için; yalnızca root"),
                ("/var/lib/partition\\-therapist/backups/", "\\fBgrow\\fR öncesi kaydedilen bölüm tabloları ve LVM metadata'sı"),
-               ("~/.local/state/partition\\-therapist/", "root olmadan çalıştığında aynıları"),
+               ("~/.local/state/partition\\-therapist/", "root olmadan çalıştığında aynıları; "
+                "\\fIhome.jsonl\\fR bildirimlerin ev klasörün hakkında bildikleri"),
                ("~/.config/systemd/user/partition\\-therapist\\-notify.*", "\\fBwatch \\-\\-notify on\\fR'ın kurduğu zamanlayıcı")],
         exit=[("0", "kritik bir şey yok"), ("1", "kritik bir şey var (status, health), \\fB\\-\\-days\\fR içinde dolacak "
               "bir şey var (watch) ya da bir değişiklik başarısız oldu"), ("2", "anlamadığı bir komut satırı")],

@@ -35,6 +35,8 @@ DIR_DEPTH = 3            # /var/lib/docker, /home/you/Downloads
 MIN_DIR = 100 * 1024**2  # smaller directories aren't written down, smaller growth isn't mentioned
 GROW_DAYS = 7            # "what grew" looks this far back
 DIR_KEEP_DAYS = 35
+HOME_DEPTH = 4           # ~/.var/app/com.spotify.Client/cache
+HOME_EVERY = 23 * 3600   # the hourly look writes a page of your home once a day
 GROWN = 3                # directories named per filesystem
 NETWORK_FS = {"nfs", "nfs4", "cifs"}   # somebody else's disk: not walked every night
 
@@ -160,6 +162,40 @@ def dir_sizes(mount: str, depth: int = DIR_DEPTH) -> dict[str, int]:
     return out
 
 
+def home_path() -> Path:
+    """Your own notes about your own home, for when the diary's are root's."""
+    base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    return base / "partition-therapist" / "home.jsonl"
+
+
+def record_home(fss: list[dict], now: float | None = None) -> bool:
+    """At most once a day: how big the large directories of your home are, under the mount they're on."""
+    now = time.time() if now is None else now
+    p, home = home_path(), str(Path.home())
+    old = dir_history(p)
+    if old and 0 <= now - old[-1]["t"] < HOME_EVERY:
+        return False
+    mount = _mount_of(home, fss)
+    if mount is None:
+        return False
+    _append(p, {"t": int(now), "dirs": {mount: dir_sizes(home, HOME_DEPTH)}}, old, now - DIR_KEEP_DAYS * DAY, 0o600)
+    return True
+
+
+def _mount_of(path: str, fss: list[dict]) -> str | None:
+    try:
+        dev = os.stat(path).st_dev
+    except OSError:
+        return None
+    for f in fss:
+        try:
+            if os.stat(f["target"]).st_dev == dev and f.get("fstype") not in NETWORK_FS:
+                return f["target"]
+        except OSError:
+            continue
+    return None
+
+
 def growth(samples: list[dict], target: str, now: float | None = None) -> dict | None:
     """What got bigger on `target` over the last GROW_DAYS: {days, dirs: [{path, grew}]}, or None."""
     now = time.time() if now is None else now
@@ -186,14 +222,32 @@ def growth(samples: list[dict], target: str, now: float | None = None) -> dict |
 
 def explain(fc: list[dict], samples: list[dict] | None = None) -> list[dict]:
     """Adds "grew" to the forecast of every filesystem that is filling up."""
-    samples = dir_history() if samples is None else samples
+    sources = [dir_history(), _home_history()] if samples is None else [samples]
     for r in fc:
-        r["grew"] = growth(samples, r["target"]) if r["trend"] == "filling" else None
+        r["grew"] = grew(r["target"], sources) if r["trend"] == "filling" else None
     return fc
 
 
+def _home_history() -> list[dict]:
+    return [] if common.DEMO or common.is_root() else dir_history(home_path())
+
+
+def grew(target: str, sources: list[list[dict]] | None = None) -> dict | None:
+    """What grew on `target`: from the diary if you may read it, else from the notes about your home."""
+    for samples in [dir_history(), _home_history()] if sources is None else sources:
+        g = growth(samples, target)
+        if g:
+            return g
+    return None
+
+
+def _tilde(path: str) -> str:
+    home = common.user_home().rstrip("/")
+    return "~" + path[len(home):] if path.startswith(home + "/") else path
+
+
 def grew_line(g: dict) -> str:
-    what = ", ".join(f"{d['path']} +{human(d['grew'])}" for d in g["dirs"])
+    what = ", ".join(f"{_tilde(d['path'])} +{human(d['grew'])}" for d in g["dirs"])
     days = max(1, round(g["days"]))
     return _("grew_day" if days == 1 else "grew_days", days=days, what=what)
 

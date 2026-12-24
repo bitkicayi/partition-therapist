@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -39,6 +40,7 @@ class Check(Base):
         with mock.patch.object(status, "filesystems", return_value=list(fss)), \
                 mock.patch.object(watch, "current_forecast", return_value=fc), \
                 mock.patch.object(status, "raid_arrays", return_value=list(arrays)), \
+                mock.patch.object(watch, "record_home"), \
                 mock.patch.object(notify, "send", return_value=works) as send:
             self.result = notify.check(now)
         self.bodies = [x.args[1] for x in send.call_args_list]
@@ -97,6 +99,32 @@ class Check(Base):
             notify.state_path().parent.mkdir(parents=True, exist_ok=True)
             notify.state_path().write_text(text)
             self.assertEqual(self.look(fs(96)), ["crit"])
+
+
+class Culprit(Base):
+    def test_your_home_is_written_down_once_a_day_and_named(self):
+        home = self.dir / "you"
+        big = home / ".cache/browser"
+        big.mkdir(parents=True)
+        real = [dict(fs(96), target="/", fstype="ext4")]
+        with mock.patch.dict(os.environ, HOME=str(home)), mock.patch.object(watch, "MIN_DIR", 100_000), \
+                mock.patch.object(watch, "_mount_of", return_value="/"), \
+                mock.patch.object(watch, "dir_history", wraps=watch.dir_history), \
+                mock.patch.object(watch, "HISTORY", str(self.dir / "nobody/history.jsonl")):
+            now = time.time()
+            (big / "a").write_bytes(os.urandom(200_000))
+            self.assertTrue(watch.record_home(real, now - 3 * DAY))
+            self.assertFalse(watch.record_home(real, now - 3 * DAY + 3600))
+            (big / "b").write_bytes(os.urandom(900_000))
+            self.assertTrue(watch.record_home(real, now - 60))
+            self.assertEqual(watch.home_path().stat().st_mode & 0o777, 0o600)
+            body = notify.conditions(real, [], [])[0]["body"]
+        self.assertIn("grew in the last 3 days: ~/.cache/browser +", body)
+
+    def test_the_mount_is_the_one_home_is_on(self):
+        fss = [{"target": "/nowhere-at-all", "fstype": "ext4"}, {"target": str(self.dir), "fstype": "ext4"}]
+        self.assertEqual(watch._mount_of(str(self.dir), fss), str(self.dir))
+        self.assertIsNone(watch._mount_of(str(self.dir), [dict(fss[1], fstype="nfs4")]))
 
 
 class Send(Base):

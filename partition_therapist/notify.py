@@ -70,6 +70,9 @@ def conditions(fss: list[dict], fc: list[dict], arrays: list[dict]) -> list[dict
         body = _("notify_space", target=t, pct=f["use_pct"], free=human(f["avail"]))
         if _days_level(d):
             body += " " + (_("notify_days", days=watch._days(d)) if d >= 1 else _("notify_today"))
+        g = watch.grew(t) if level else None
+        if g:
+            body += "\n" + watch.grew_line(g)
         out.append({"key": f"space:{t}", "level": level,
                     "relaxed": max(_pct_level(f["use_pct"], SLACK_PCT), _days_level(d, SLACK_DAYS)),
                     "title": _("notify_t_crit") if level == 2 else _("notify_t_warn"),
@@ -138,6 +141,10 @@ def check(now: float | None = None) -> tuple[int, int]:
             failed += 1
     if state != before:
         _save_state(state)
+    try:      # after speaking: this one takes a few seconds
+        watch.record_home(fss, now)
+    except OSError:
+        pass
     return sent, failed
 
 
@@ -175,8 +182,9 @@ Type=oneshot
 ExecStart=/usr/bin/python3 -I -B -c "{RUN}" {_quote(os.path.dirname(pkg)).replace("$", "$$")} --lang {i18n.lang()} watch --notify check
 Restart=on-failure
 RestartSec=1min
-TimeoutStartSec=2min
+TimeoutStartSec=15min
 Nice=19
+IOSchedulingClass=idle
 """
     timer = """# written by `therapist watch --notify on`; `--notify off` removes it
 [Unit]
